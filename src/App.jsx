@@ -1,3 +1,4 @@
+import { Login, Leaderboard } from './PlayerAccount.jsx';
 import React, { useState, useEffect, useRef } from 'react';
 import { io } from 'socket.io-client';
 import { DIFFICULTIES } from '../shared/rules.js';
@@ -20,6 +21,22 @@ export default function App() {
   const [secret, setSecret] = useState(''), [code, setCode] = useState('');
   const [message, setMessage] = useState(''), [busy, setBusy] = useState(false);
   const [help, setHelp] = useState(false);
+  const [playerName,setPlayerName]=useState(''), [loginBusy,setLoginBusy]=useState(false), [loginError,setLoginError]=useState('');
+  const [ranking,setRanking]=useState(new URLSearchParams(location.search).has('leaderboard'));
+  const loginGeneration=useRef(0);
+  function login(name) {
+    const generation=++loginGeneration.current;
+    setLoginBusy(true);setLoginError('');
+    socket.timeout(5000).emit('login',{name},(err,result)=>{if(generation!==loginGeneration.current)return;setLoginBusy(false);if(err||result?.error){setLoginError(result?.error || '서버 연결을 확인해 주세요.');return;}setPlayerName(result.name);localStorage.setItem('astra-player',result.name);});
+  }
+  useEffect(()=>{
+    const restore=()=>{const name=localStorage.getItem('astra-player');if(name)login(name);};
+    socket.on('connect',restore);if(socket.connected)restore();return()=>socket.off('connect',restore);
+  },[]);
+  function logout(){++loginGeneration.current;setLoginBusy(false);home();localStorage.removeItem('astra-player');setPlayerName('');socket.emit('logout',{},()=>{});}
+  function showRanking(){setRanking(true);history.pushState({},'', '/?leaderboard=1');}
+  function closeRanking(){setRanking(false);history.pushState({},'', '/');}
+  useEffect(()=>{const pop=()=>setRanking(new URLSearchParams(location.search).has('leaderboard'));window.addEventListener('popstate',pop);return()=>window.removeEventListener('popstate',pop);},[]);
   useEffect(() => {
     const connect = () => setConnected(true);
     const disconnect = () => { session.current.close(); setConnected(false); setBusy(false); setHelp(false); setRoom(null); setPanel(null); setSecret(''); setMessage('연결이 끊겼습니다. 재연결 후 새 게임을 시작해 주세요.'); };
@@ -45,15 +62,18 @@ export default function App() {
   const playing = room?.phase === 'playing', gameVisible = playing || room?.phase === 'finished';
   const lobbySecret = room?.phase === 'lobby' && !room.me.secret;
   const overlay = !gameVisible && (!!panel || !!room);
-  const disabled = !connected || busy;
+  const disabled = !connected || busy || !playerName;
   const tutorialRequired = room?.phase === 'lobby' && !!room.me.secret && !room.me.tutorialDone;
 
   return <div className={`astra ${gameVisible ? 'in-game' : ''}`}>
     <Sky dim={overlay || gameVisible} />
     <header className="site-header"><span className="wordmark">✦ ASTRA <span>HACKER</span></span><span className={`connection ${connected ? 'online' : ''}`}>{connected ? '● 연결됨' : '○ 연결 중'}</span></header>
-    {!gameVisible && <main className={`landing ${overlay ? 'behind' : ''}`} aria-hidden={overlay ? true : undefined} inert={overlay ? true : undefined}>
-      <p className="landing-kicker">별빛 아래 펼쳐지는 보안 공방</p><h1>Astra <span>Hacker</span></h1><div className="title-rule"><i />✦<i /></div><p className="landing-subtitle">상대의 비밀번호를 알아내고, 나의 비밀번호를 지켜라</p><div className="start-buttons"><button className="ornate-button" disabled={disabled} onClick={() => open('single')}>싱글 플레이</button><button className="ornate-button" disabled={disabled} onClick={() => open('multi')}>멀티 플레이</button></div><button className="tutorial-play-button" disabled={disabled} onClick={() => { setDifficulty('tutorial'); open('single-secret'); }}>튜토리얼 플레이</button><p className="landing-footer">✧ INFORMATION FESTIVAL ✧</p>
+    {!gameVisible && !ranking && <main className={`landing ${overlay ? 'behind' : ''}`} aria-hidden={overlay ? true : undefined} inert={overlay ? true : undefined}>
+      <p className="landing-kicker">별빛 아래 펼쳐지는 미니게임 대결</p><h1>Astra <span>Hacker</span></h1><div className="title-rule"><i />✦<i /></div><p className="landing-subtitle">상대의 비밀번호를 알아내고, 나의 비밀번호를 지켜라</p><div className="start-buttons"><button className="ornate-button" disabled={disabled} onClick={() => open('single')}>싱글 플레이</button><button className="ornate-button" disabled={disabled} onClick={() => open('multi')}>멀티 플레이</button></div><button className="tutorial-play-button" disabled={disabled} onClick={() => { setDifficulty('tutorial'); open('single-secret'); }}>튜토리얼 플레이</button><p className="landing-footer">✧ INFORMATION FESTIVAL ✧</p>
     </main>}
+    {ranking && <Leaderboard home={closeRanking}/>}
+    {!gameVisible && !overlay && !ranking && playerName && <aside className="player-account"><span>로그인한 플레이어</span><strong>{playerName}</strong><button onClick={logout}>로그아웃</button><button onClick={showRanking}>챌린지 랭킹 ↗</button></aside>}
+    {!playerName && !ranking && <Login onLogin={login} error={loginError} busy={loginBusy}/>}
     {overlay && <div className="modal-scrim"><section className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><button className="close" aria-label="처음으로 돌아가기" onClick={home}>×</button><span className="modal-ornament" aria-hidden="true">✦</span>
       {panel === 'single' && !room && <><p className="eyebrow">SINGLE PLAYER</p><h2 id="modal-title">난이도 선택</h2><p className="modal-description">공격할 때는 비밀번호 입력, 방어할 때는 미니게임.</p><div className="difficulty-grid">{Object.entries(DIFFICULTIES).filter(([id]) => id !== 'tutorial').map(([id, data]) => <button key={id} className={`difficulty-option ${difficulty === id ? 'selected' : ''}`} aria-pressed={difficulty === id} onClick={() => setDifficulty(id)}><strong>{data.name}</strong><small>{data.description}</small></button>)}</div><button className="gold-button" disabled={disabled} onClick={() => difficulty === 'challenge' ? create('single') : open('single-secret')}>{difficulty === 'challenge' ? '챌린지 시작' : '다음 · 비밀번호 설정'}</button></>}
       {panel === 'multi' && !room && <><p className="eyebrow">MULTIPLAYER</p><h2 id="modal-title">함께 별빛 속으로</h2><div className="multi-options"><button onClick={() => open('host-secret')}><span>✦</span><strong>방 만들기</strong><small>비밀번호를 설정하고 친구를 초대하세요.</small></button><button onClick={() => open('join')}><span>✧</span><strong>방 입장하기</strong><small>친구가 알려준 방 코드를 입력하세요.</small></button></div></>}

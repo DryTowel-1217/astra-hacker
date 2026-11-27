@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import { io } from 'socket.io-client';
+import { mazePath } from '../test/helpers.js';
+import { TUTORIAL_DEFENSES } from '../shared/rules.js';
+const url=process.env.TEST_URL || 'http://localhost:3000';
+const s=io(url,{transports:['websocket'],reconnection:false});let room,peerCode;
+s.on('room',r=>{room=r;if(r.peerIp)peerCode=r.peerIp;});
+const send=(event,data={})=>new Promise((resolve,reject)=>s.timeout(5000).emit(event,data,(err,r)=>err||r?.error?reject(err||Error(r.error)):resolve(r)));
+const action=data=>send('action',data);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function until(fn,timeout=15000){const end=Date.now()+timeout;while(!fn()){if(Date.now()>end)throw Error('Timed out: '+JSON.stringify({stage:room?.stage,mini:room?.mini?.attack}));await sleep(20);}}
+try{
+  await new Promise((resolve,reject)=>{s.once('connect',resolve);s.once('connect_error',reject);});
+  await send('login',{name:'test_arcade_player'});
+  await send('createRoom',{mode:'single',difficulty:'tutorial',secret:'0123'});await send('tutorialComplete');
+  const seen=[];
+  for(const expected of TUTORIAL_DEFENSES){
+    await until(()=>room.myTurn&&room.stage==='attack');await action({type:'attack',attack:'skip'});await until(()=>room.stage==='defense');
+    const mini=room.mini;seen.push(mini.attack);assert.equal(mini.attack,expected);
+    const defend=value=>action({type:'defend',id:mini.id,value});
+    if(mini.attack==='ransom')await defend(mini.sequence);
+    else if(mini.attack==='replay')for(const key of mazePath(mini.maze))await defend(key);
+    else if(mini.attack==='memory'){await until(()=>!room.mini?.showing);await defend(-1);}
+    else if(mini.attack==='rhythm'){
+      const origin=Date.now()-mini.beatElapsed;
+      for(const beat of mini.beats){await sleep(Math.max(0,origin+beat-Date.now()-35));await defend('hit');}
+    }else if(mini.attack==='phishing')await defend(mini.options.findIndex(v=>JSON.stringify(v)===JSON.stringify(mini.reference)));
+    else await defend(mini.attack==='spoof'?peerCode:0);
+    await until(()=>room.stage==='result');
+    assert.equal(room.tutorial.seen.length,seen.length);
+  }
+  assert.equal(room.me.hint.length,4);await until(()=>room.myTurn&&room.stage==='attack');await action({type:'attack',attack:'brute',guess:room.me.hint});assert.equal(room.phase,'finished');
+  await send('logout');await send('login',{name:'test_arcade_player'});
+  await send('createRoom',{mode:'single',difficulty:'challenge'});await send('tutorialComplete');
+  // Let three unprotected games expire. Challenge results must be persisted by the server.
+  await until(()=>room.phase==='finished',65000);
+  const ranking=await fetch(url+'/api/leaderboard').then(r=>r.json());assert.equal(ranking.find(r=>r.name==='test_arcade_player').score,0);
+  await send('logout');const login=await send('login',{name:'test_arcade_player'});assert.equal(login.best,0);
+  console.log('PASS: 7-game tutorial, maze, sorting, rhythm, completion, login/logout, challenge ranking');
+}finally{s.disconnect();}

@@ -1,3 +1,4 @@
+import { maze, moveMaze, quiz } from './minigames.js';
 import { randomInt, randomBytes } from 'node:crypto';
 import { ATTACKS, DIFFICULTIES, validPassword, interceptOptions, ARROWS, ITEM_NAMES, ITEM_ODDS, SINGLE_ITEM_ODDS, TUTORIAL_DEFENSES } from '../shared/rules.js';
 
@@ -24,12 +25,13 @@ function hint(room, player, reason) {
   player.hintCount++;
   log(player, `${reason} · 상대 비밀번호 ${player.hintCount}번째 자리 확보!`);
 }
-export const levelOf = (room) => Math.floor((room.round - 1) / 3);
+export const levelOf = (room) => Math.floor((room.round - 1) / 2);
 export const cooldown = (player, id) => id === 'brute' || player.usedAt[id] === undefined ? 0 : Math.max(0, 3 - (player.attackCount - player.usedAt[id]));
 export function availableAttacks(room, player) {
   const peer = room.players.find((p) => p !== player);
   return Object.keys(ATTACKS).filter((id) => {
     if (id === 'brute') return true;
+    if (id === 'intercept' && room.mode === 'single') return false;
     if (id === 'spoof' && room.mode === 'single' && player.id === 'bot' && room.round <= 3) return false;
     if (room.mode === 'single' && room.difficulty === 'tutorial' && player.id !== 'bot') return true;
     return !cooldown(player, id) && !(id === 'spoof' && player.spoofBlockedIp === peer.ip);
@@ -37,9 +39,9 @@ export function availableAttacks(room, player) {
 }
 function defenseSeconds(room, attack) {
   if (room.difficulty === 'tutorial') return null;
-  if (room.difficulty === 'easy') return attack === 'ransom' ? 15 : 10;
-  if (room.difficulty === 'normal') return attack === 'ransom' ? 10 : 7;
-  return ATTACKS[attack].seconds;
+  const standard = ATTACKS[attack].seconds;
+  const seconds = room.difficulty === 'easy' ? Math.max(standard, attack === 'ransom' ? 15 : 10) : room.difficulty === 'normal' ? Math.max(standard, attack === 'ransom' ? 10 : 7) : standard;
+  return seconds * 0.75;
 }
 function hasNoTimer(room) { return room.mode === 'single' && room.difficulty === 'tutorial'; }
 const baseLevel = (room) => Math.min(8, levelOf(room));
@@ -64,7 +66,7 @@ export function startGame(room, now = Date.now()) {
   room.turn = room.mode === 'single' ? 0 : randomInt(2);
   room.stage = room.difficulty === 'challenge' ? 'preparing' : 'attack';
   room.nextAt = now + 1000;
-  room.attackDeadline = room.stage === 'attack' && !hasNoTimer(room) ? now + 10000 : null;
+  room.attackDeadline = room.stage === 'attack' && !hasNoTimer(room) ? now + 7500 : null;
   for (const player of room.players) log(player, `${room.players[room.turn].name} 선공 · Astra Hacker 시작`);
 }
 function next(room, now) {
@@ -78,8 +80,8 @@ function next(room, now) {
   room.round = Math.floor(room.halfTurns / 2) + 1;
   room.turn = 1 - room.turn; room.stage = 'attack';
   room.nextAt = now + 1300;
-  room.attackDeadline = hasNoTimer(room) ? null : now + 10000;
-  if (room.round !== previous && levelOf(room) !== Math.floor((previous - 1) / 3)) {
+  room.attackDeadline = hasNoTimer(room) ? null : now + 7500;
+  if (room.round !== previous && levelOf(room) !== Math.floor((previous - 1) / 2)) {
     for (const p of room.players) log(p, `난이도 상승 · Lv.${levelOf(room) + 1}`);
   }
 }
@@ -106,7 +108,7 @@ function finishDefense(room, success, now) {
     if (!room.tutorial.seen.includes(pending.attack)) room.tutorial.seen.push(pending.attack);
     if (room.tutorial.seen.length === TUTORIAL_DEFENSES.length) {
       defender.hintCount = 4;
-      log(defender, '방어 5종 체험 완료 · 비밀번호 힌트 전체 공개! 내 공격 차례에 정답을 입력하세요.');
+      log(defender, '모든 미니게임 체험 완료 · 비밀번호 힌트 전체 공개! 내 공격 차례에 정답을 입력하세요.');
     }
   }
   if (room.mode === 'single' && !challenge && defender.id !== 'bot' && defender.defenses % DIFFICULTIES[room.difficulty].every === 0) hint(room, defender, `방어 ${defender.defenses}회 달성`);
@@ -141,7 +143,20 @@ function makePending(room, attack, route, now) {
     pending.answer = randomInt(2 + level);
     pending.options = Array.from({ length: 2 + level }, (_, i) => i === pending.answer ? { ...pending.reference } : ({ ...pending.reference, ...pick([{ title: '아이템 획득!' }, { item: `${pending.reference.item} +` }, { stars: pending.reference.stars + 1 }, { seal: '✧' }]) }));
   }
-  if (attack === 'replay') pending.sequence = Array.from({ length: 5 + level }, () => pick(ARROWS));
+  if (attack === 'replay') pending.maze = maze(Math.min(9, 4 + Math.floor(level / 2)));
+  if (attack === 'quiz') Object.assign(pending, quiz());
+  if (attack === 'memory') {
+    pending.size = 3 + Math.floor((level + 1) / 5);
+    pending.sequence = Array.from({length: 3 + level}, () => randomInt(pending.size * pending.size));
+    pending.showUntil = now + pending.sequence.length * 650 + 400;
+    pending.deadline = seconds === null ? Infinity : pending.showUntil + seconds * 1000;
+  }
+  if (attack === 'rhythm') {
+    pending.beats = Array.from({length: 4 + level}, (_, i) => 1300 + i * Math.max(450, 850-level*30));
+    pending.startedAt = now;
+    pending.duration = (pending.beats.at(-1) + 650) / 1000;
+    pending.deadline = hasNoTimer(room) ? Infinity : now + pending.duration * 1000;
+  }
   room.pending = pending; room.stage = 'defense';
 }
 export function act(room, player, input, now = Date.now()) {
@@ -170,17 +185,26 @@ export function act(room, player, input, now = Date.now()) {
     const pending = room.pending;
     if (room.stage !== 'defense' || mine === room.turn || data.id !== pending?.id) return { error: '현재 진행 중인 내 방어가 아닙니다.' };
     if (now >= pending.deadline) { finishDefense(room, false, now); return { ok: true }; }
-    if (['ransom', 'replay'].includes(pending.attack)) {
+    if (pending.attack === 'ransom') {
+      const order = data.value;
+      if (!Array.isArray(order) || order.length !== pending.sequence.length || new Set(order).size !== order.length) return { error: '모든 카드를 배치해 주세요.' };
+      finishDefense(room, order.every((v,i)=>v===pending.sequence[i]), now);
+    } else if (pending.attack === 'replay') {
+      if (!ARROWS.includes(data.value)) return { error: '방향키를 입력해 주세요.' };
+      moveMaze(pending.maze, data.value);
+      if (pending.maze.position === pending.maze.exit) finishDefense(room, true, now);
+    } else if (pending.attack === 'memory') {
+      if (now < pending.showUntil) return { error: '불빛을 먼저 기억하세요.' };
       if (data.value !== pending.sequence[pending.progress]) finishDefense(room, false, now);
-      else {
-        pending.progress++;
-        if (pending.progress === pending.sequence.length) finishDefense(room, true, now);
-      }
+      else if (++pending.progress === pending.sequence.length) finishDefense(room, true, now);
+    } else if (pending.attack === 'rhythm') {
+      const target = pending.beats[pending.progress];
+      if (Math.abs(now - pending.startedAt - target) > 300) finishDefense(room, false, now);
+      else if (++pending.progress === pending.beats.length) finishDefense(room, true, now);
     } else {
-      if (pending.attack === 'spoof' && !pending.options.includes(data.value)) return { error: '표시된 IP를 선택해 주세요.' };
-      if (['intercept', 'phishing'].includes(pending.attack) && (!Number.isInteger(data.value) || data.value < 0 || data.value >= pending.options.length)) return { error: '표시된 선택지를 골라 주세요.' };
-      const success = pending.attack === 'intercept' ? data.value !== pending.answer : data.value === pending.answer;
-      finishDefense(room, success, now);
+      if (pending.attack === 'spoof' && !pending.options.includes(data.value)) return { error: '표시된 숫자를 선택해 주세요.' };
+      if (['intercept', 'phishing', 'quiz'].includes(pending.attack) && (!Number.isInteger(data.value) || data.value < 0 || data.value >= pending.options.length)) return { error: '표시된 선택지를 골라 주세요.' };
+      finishDefense(room, pending.attack === 'intercept' ? data.value !== pending.answer : data.value === pending.answer, now);
     }
     return { ok: true };
   }
@@ -201,14 +225,14 @@ export function act(room, player, input, now = Date.now()) {
     if (data.attack === 'skip') { player.attackCount++; log(player, '공격 건너뛰기'); next(room, now); return { ok: true }; }
     if (room.difficulty !== 'tutorial' && data.attack !== 'brute') return { error: '싱글 공격은 비밀번호 입력 또는 건너뛰기만 가능합니다.' };
   }
-  if (!availableAttacks(room, player).includes(data.attack)) return { error: '2턴 재사용 대기 또는 스푸핑 잠금으로 선택할 수 없는 공격입니다.' };
+  if (!availableAttacks(room, player).includes(data.attack)) return { error: '2턴 재사용 대기 또는 숫자 기억 잠금으로 선택할 수 없는 공격입니다.' };
   if (data.attack === 'brute') {
-    if (hasNoTimer(room) && room.tutorial.seen.length < TUTORIAL_DEFENSES.length) return { error: '먼저 방어 미니게임 5종을 한 번씩 경험해 주세요.' };
+    if (hasNoTimer(room) && room.tutorial.seen.length < TUTORIAL_DEFENSES.length) return { error: '먼저 모든 미니게임을 한 번씩 경험해 주세요.' };
     if (!validPassword(data.guess)) return { error: '숫자 4자리 비밀번호를 입력해 주세요.' };
     const peer = room.players[1 - mine];
     player.attackCount++;
-    if (data.guess === peer.secret) { endGame(room, player.id, now); log(player, hasNoTimer(room) ? '튜토리얼 완료 · 비밀번호를 맞혔습니다.' : '브루스 포스 성공 · 상대 비밀번호 해제'); }
-    else { log(player, '브루스 포스 실패 · 비밀번호가 다릅니다.'); next(room, now); }
+    if (data.guess === peer.secret) { endGame(room, player.id, now); log(player, hasNoTimer(room) ? '튜토리얼 완료 · 비밀번호를 맞혔습니다.' : '비밀번호 맞히기 성공 · 상대 비밀번호 해제'); }
+    else { log(player, '비밀번호 맞히기 실패 · 비밀번호가 다릅니다.'); next(room, now); }
     return { ok: true };
   }
   const effectiveLevel = defenseLevel(room, room.players[1 - mine]);
@@ -235,6 +259,7 @@ export function tick(room, now = Date.now()) {
   if (room.phase !== 'playing') return;
   if (room.stage === 'result' && now >= room.nextAt) { next(room, now); return; }
   if (room.stage === 'defense') {
+    if (room.pending.attack === 'rhythm' && now > room.pending.startedAt + room.pending.beats[room.pending.progress] + 300) { finishDefense(room, false, now); return; }
     if (room.pending.deadline !== Infinity && now >= room.pending.deadline) { finishDefense(room, false, now); return; }
     const defender = room.players[1 - room.turn];
     if (defender.id === 'bot' && now >= room.pending.botAt) finishDefense(room, randomInt(100) < 55, now);
@@ -269,7 +294,11 @@ export function view(room, player, now = Date.now()) {
     if (index !== room.turn) {
       mini = { ...mini, id: pending.id, progress: pending.progress,
         ...(pending.options ? { options: pending.options } : {}),
-        ...(pending.sequence ? { sequence: pending.sequence } : {}),
+        ...(pending.attack === 'ransom' ? { sequence: pending.sequence } : {}),
+        ...(pending.maze ? { maze: pending.maze } : {}),
+        ...(pending.question ? { question: pending.question } : {}),
+        ...(pending.attack === 'memory' ? { size: pending.size, showing: now < pending.showUntil, flash: now < pending.showUntil && ((now - (pending.showUntil - pending.sequence.length * 650 - 400)) % 650 < 440) ? pending.sequence[Math.floor((now - (pending.showUntil - pending.sequence.length * 650 - 400)) / 650)] ?? null : null, sequenceLength: pending.sequence.length } : {}),
+        ...(pending.beats ? { beats: pending.beats, beatElapsed: now - pending.startedAt } : {}),
         ...(pending.reference ? { reference: pending.reference } : {}),
       };
     }
@@ -287,6 +316,7 @@ export function view(room, player, now = Date.now()) {
     elapsed: room.startedAt ? Math.max(0, Math.floor(((room.endedAt ?? now) - room.startedAt) / 1000)) : 0,
     available: peer ? availableAttacks(room, player) : [],
     routeCount: peer ? interceptOptions(room.round ? defenseLevel(room, peer) : 0) : 4,
+    emote: room.emote && now - room.emote.at < 3500 ? room.emote : null,
     mini, logs: player.logs,
     attackSeconds: room.attackDeadline !== null && room.attackDeadline !== undefined ? Math.max(0, (room.attackDeadline - now) / 1000) : null,
     result: room.result ? { ...room.result, defender: room.result.defender === player.id ? 'me' : 'opponent', actor: room.result.actor === player.id ? 'me' : 'opponent' } : null,

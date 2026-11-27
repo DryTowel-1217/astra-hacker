@@ -15,7 +15,7 @@ try {
   for (const text of ['별빛 보급 상자', '게임 진행 시간', '상대가 알아낸']) assert.ok(html.includes(text), text);
   assert.equal(html.includes('SYSTEM LOG'), false);
   const tutorial = renderToStaticMarkup(React.createElement(Tutorial, { onFinish: () => {}, onExit: () => {} }));
-  assert.ok(tutorial.includes('TUTORIAL'));
+  assert.ok(tutorial.includes('HOW TO PLAY'));
   act(room, a, { type: 'attack', attack: 'spoof' }, 1100);
   const defense = renderToStaticMarkup(React.createElement(GameBoard, { room: view(room, b, 1200), send: () => {}, home: () => {} }));
   assert.equal(defense.includes('상대의 진짜 IP'), false);
@@ -37,7 +37,7 @@ try {
   assert.equal(challenge.includes('내 아이템'), false);
   assert.ok(challenge.includes('게임 진행 시간'));
   for (const text of ['내 비밀번호', '내 IP', '확보한 상대 비밀번호 힌트', 'password-slots']) assert.equal(challenge.includes(text), false, text);
-  assert.ok(challenge.includes('상대 IP'));
+  assert.ok(challenge.includes('상대 숫자 코드'));
   room.stage = 'result'; room.result = { kind: 'defense', attack: 'ransom', defender: 'a', success: true, saved: false, title: '방어 성공' };
   const challengeResult = renderToStaticMarkup(React.createElement(GameBoard, { room: view(room, a, 1400), send: () => {}, home: () => {} }));
   assert.ok(challengeResult.includes('다음 공격이 옵니다!'));

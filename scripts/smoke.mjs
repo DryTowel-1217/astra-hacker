@@ -38,8 +38,7 @@ try {
   assert.equal('sequence' in attacker.room.mini, false);
   const mini = defender.room.mini;
   // Dispatch all clicks immediately, without waiting for preceding acknowledgments.
-  const replies = await Promise.all(mini.sequence.map((value) => act(defender, { type: 'defend', id: mini.id, value })));
-  assert.equal(replies.every((reply) => reply.ok), true);
+  assert.equal((await act(defender,{type:'defend',id:mini.id,value:mini.sequence})).ok,true);
   await until(() => defender.room.stage === 'result');
   assert.equal(defender.room.result.success, true);
   await until(() => defender.room.myTurn && defender.room.stage === 'attack');

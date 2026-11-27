@@ -51,3 +51,47 @@ body { font-size:18px; }
 @media(max-width:1200px) { .dashboard > .defense-record:last-child { display: block; } }
 @media(max-width:760px) { .tutorial-play-button { width: 110px; } }
 @media(max-width:760px){ .tutorial-action-right { gap: 8px; flex-wrap: wrap; justify-content: flex-end; } }
+.account-scrim { z-index: 100; }
+.name-input { width:100%; padding:16px; margin:12px 0 24px; border:1px solid #8995b5; background:#070f23; color:#ffe2a0; font-size:20px; }
+.player-account { position:fixed; right:25px; bottom:24px; display:grid; gap:9px; padding:18px 24px; border-left:1px solid #b69b5f; background:#0b1429e8; z-index:5; max-width:280px; }
+.player-account span { font-size:12px; color:#a4b3cf; }
+.player-account strong { overflow-wrap:anywhere; color:#f7d995; }
+.player-account button { border:0; background:transparent; color:#c8d2e6; text-align:left; padding:4px 0; }
+.leaderboard-page { position:relative; max-width:950px; margin:45px auto; padding:28px; }
+.leaderboard-page h1 { font-size:clamp(28px,4vw,52px); color:#ffe0a0; }
+.leaderboard-page p { color:#b4c2dc; }
+.leaderboard-page table { width:100%; border-collapse:collapse; margin-top:30px; background:#101c32e8; }
+.leaderboard-page th,.leaderboard-page td { padding:20px; border-bottom:1px solid #8c9bbc44; text-align:left; overflow-wrap:anywhere; }
+.leaderboard-page td:last-child { color:#f9d789; font-size:23px; }
+.sorting-source,.sorting-slots { display:flex; flex-wrap:wrap; gap:12px; justify-content:center; margin:26px auto; }
+.sort-card,.sorting-slots button { width:64px; height:88px; color:#ffe4a8; background:#22334f; border:1px solid #d3b779; border-radius:6px; font:30px Georgia,serif; }
+.sort-card { cursor:grab; }
+.sort-card.selected { outline:3px solid #ffe39b; transform:translateY(-6px); }
+.sort-card:disabled { opacity:.2; }
+.sorting-slots button { position:relative; border-style:dashed; background:#0b1428; }
+.sorting-slots button small { position:absolute; left:5px; top:3px; font:12px sans-serif; color:#9aadc9; }
+.sorting-slots button.filled { border-style:solid; background:#304158; }
+.sort-submit { display:block; margin:auto; }
+.memory-board,.maze-board { display:grid; max-width:370px; margin:25px auto; }
+.memory-board { gap:9px; }
+.memory-board button { aspect-ratio:1; border:1px solid #9d885b; border-radius:8px; background:#1a2c49; color:#8292ae; font-size:18px; transition:background .07s; }
+.memory-board button.lit,.memory-board button:active { background:#ffe39a; color:#14213b; box-shadow:0 0 25px #eaca7177; }
+.memory-board button:disabled { opacity:1; }
+.maze-board { background:#0b1424; }
+.maze-board > div { aspect-ratio:1; border:2px solid; display:grid; place-items:center; color:#ffe394; font-size:24px; }
+.rhythm-track { position:relative; margin:55px 0 35px; height:100px; overflow:hidden; background:#0a1529; border-block:1px solid #5d7195; }
+.catch-line { position:absolute; left:20%; height:100%; width:4px; background:#ffe19b; box-shadow:0 0 18px #ffe19b; }
+.rhythm-packet { position:absolute; top:29px; font-size:30px; color:#9ddcfa; transform:translateX(-50%); }
+.quiz-question { text-align:center; font-size:23px; margin:35px 0; color:#ffe1a4; }
+.quiz-options { display:grid; grid-template-columns:1fr 1fr; gap:14px; max-width:700px; margin:auto; }
+.quiz-options button { padding:20px; text-align:left; color:#dce5f5; border:1px solid #667996; background:#1a2a43; font-size:18px; }
+.quiz-options b { margin-right:15px; color:#edcc80; }
+.emote-dock { position:fixed; left:16px; bottom:15px; z-index:20; }
+.emote-dock > div:last-child { background:#0d172bdc; border:1px solid #86774e; border-radius:24px; padding:4px 10px; }
+.emote-dock button { padding:5px; background:none; border:0; font-size:23px; }
+.emote-bubble { display:grid; width:fit-content; max-width:260px; padding:12px 20px; margin-bottom:10px; background:#243450; border-radius:18px; animation:emote-enter .2s ease-out; }
+.emote-bubble span { font-size:48px; }
+.emote-bubble small { color:#d0d9ec; overflow-wrap:anywhere; }
+.arcade-tutorial-text { min-height:150px; line-height:2; }
+@keyframes emote-enter { from{transform:translateY(12px);opacity:0}to{transform:translateY(0);opacity:1} }
+@media(max-width:760px) { .player-account { position:relative; margin:10px 20px; right:auto; bottom:auto; }.quiz-options{grid-template-columns:1fr}.leaderboard-page th,.leaderboard-page td{padding:12px}.sort-card,.sorting-slots button{width:48px;height:65px} }
