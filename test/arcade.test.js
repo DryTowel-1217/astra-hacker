@@ -28,7 +28,7 @@ test('기억력은 3×3·3개로 시작, 5레벨마다 판 증가, 표시 중 �
 });
 test('리듬은 서버 수신 시각으로 판정하고 놓친 패킷은 자동 실패한다',()=>{
   const {room,a,b}=setup();launch(room,b,'rhythm');solve(room,a);assert.equal(room.result.success,true);
-  const other=setup('tutorial');launch(other.room,other.b,'rhythm');tick(other.room,other.room.pending.startedAt+other.room.pending.beats[0]+301);assert.equal(other.room.result.success,false);
+  const other=setup('tutorial');launch(other.room,other.b,'rhythm');tick(other.room,other.room.pending.startedAt+other.room.pending.beats[other.room.pending.rhythm.maxErrors]+1000);assert.equal(other.room.result.success,false);
 });
 test('퀴즈 정답은 공격자와 방어자 응답에 포함되지 않는다',()=>{
   const {room,a,b}=setup();launch(room,b,'quiz');assert.equal(view(room,a).mini.answer,undefined);assert.equal(view(room,b).mini.options,undefined);solve(room,a);assert.equal(a.clears,1);
@@ -36,8 +36,10 @@ test('퀴즈 정답은 공격자와 방어자 응답에 포함되지 않는다',
 test('미로는 항상 출구에 도달 가능하고 벽 통과를 차단한다',()=>{
   for(let n=0;n<30;n++){const {room,a,b}=setup();launch(room,b,'replay');const p=room.pending;assert.ok(mazePath(p.maze).length>0);act(room,a,{type:'defend',id:p.id,value:'ArrowUp'},1200);assert.equal(p.maze.position,0);solve(room,a);assert.equal(room.result.success,true);}
 });
-test('정렬은 완성된 배열을 검증하고 역순은 실패한다',()=>{
-  const {room,a,b}=setup();launch(room,b,'ransom');const p=room.pending;assert.ok(act(room,a,{type:'defend',id:p.id,value:['A','A','A']},1200).error);act(room,a,{type:'defend',id:p.id,value:[...p.sequence].reverse()},1200);assert.equal(room.result.success,false);
+test('알파벳은 서버가 매 클릭 순서를 검증한다',()=>{
+  const {room,a,b}=setup();launch(room,b,'ransom');const p=room.pending;
+  act(room,a,{type:'defend',id:p.id,value:'A'},1200);assert.equal(p.progress,1);
+  act(room,a,{type:'defend',id:p.id,value:'C'},1201);assert.equal(room.result.success,false);
 });
 test('난이도는 2턴마다 오르고 행동 시간은 7.5초다',()=>{
   const {room}=setup('hard');room.round=1;assert.equal(levelOf(room),0);room.round=2;assert.equal(levelOf(room),0);room.round=3;assert.equal(levelOf(room),1);startGame(room,1000);assert.equal(room.attackDeadline,8500);

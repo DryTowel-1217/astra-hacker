@@ -1,16 +1,21 @@
+import { adminPassword, addAdminRoutes } from './admin.js';
+import { dirname, join } from 'node:path';
 import express from 'express';
 import { createServer } from 'node:http';
 import { randomInt } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
-import { DIFFICULTIES, validPassword, EMOTES } from '../shared/rules.js';
+import { DIFFICULTIES, validPassword } from '../shared/rules.js';
 import { createLeaderboard, validName } from './leaderboard.js';
 import { act, makePlayer, newPassword, startGame, tick, view } from './game.js';
 
 const app = express(), http = createServer(app), io = new Server(http);
 const rooms = new Map();
-const leaderboard = createLeaderboard(process.env.LEADERBOARD_FILE || fileURLToPath(new URL('../data/leaderboard.json', import.meta.url)));
+const rankingFile=process.env.LEADERBOARD_FILE || fileURLToPath(new URL('../data/leaderboard.json', import.meta.url));
+const leaderboard=createLeaderboard(rankingFile);
+app.use(express.json({limit:'8kb'}));
+addAdminRoutes(app,leaderboard,adminPassword(join(dirname(rankingFile),'admin-password.txt')));
 function publish(room) {
   if (room.phase === 'finished' && room.difficulty === 'challenge' && !room.recorded) {
     leaderboard.record(room.rankingName, room.players[0].clears); room.recorded = true;
@@ -50,16 +55,12 @@ io.on('connection', (socket) => {
     reply({ok:true,name:socket.data.playerName,best:leaderboard.best(socket.data.playerName)});
   });
   handle('logout', (_data, reply) => { leave(socket); socket.data.playerName = null; reply({ok:true}); });
-  handle('emote', (data, reply) => {
-    const room = rooms.get(socket.data.roomCode), now=Date.now();
-    if (!room || !EMOTES.includes(data.value) || now-(socket.data.lastEmote || 0)<1500) return reply({error:'잠시 후 다시 사용해 주세요.'});
-    socket.data.lastEmote=now; room.emote={value:data.value,name:socket.data.playerName || '플레이어',at:now}; publish(room); reply({ok:true});
-  });
+  handle('syncClock',(_data,reply)=>reply({now:Date.now()}));
   handle('createRoom', (data, reply) => {
     const mode = data.mode === 'single' ? 'single' : 'multi';
     const difficulty = mode === 'single' && Object.hasOwn(DIFFICULTIES, data.difficulty) ? data.difficulty : mode === 'multi' ? 'normal' : 'easy';
     if (difficulty === 'challenge' && !socket.data.playerName) return reply({error:'챌린지 기록을 남기려면 먼저 로그인해 주세요.'});
-    if (!(mode === 'single' && difficulty === 'challenge') && !validPassword(data.secret)) return reply({ error: '숫자 4자리 비밀번호를 설정해 주세요.' });
+    if ((mode==='multi'||difficulty==='tutorial') && !validPassword(data.secret)) return reply({ error: '숫자 4자리 비밀번호를 설정해 주세요.' });
     leave(socket);
     let code; do { code = String(randomInt(10000, 100000)); } while (rooms.has(code));
     const player = makePlayer(socket.id, 'Player 1');
@@ -123,6 +124,7 @@ io.on('connection', (socket) => {
 app.get('/api/health', (_req, res) => res.json({ ok: true, game: 'Astra Hacker' }));
 app.get('/api/leaderboard', (_req,res)=>res.json(leaderboard.list()));
 app.get('/leaderboard', (_req,res)=>res.redirect('/?leaderboard=1'));
+app.get('/leaderboard-admin', (_req,res)=>res.redirect('/?admin=1'));
 if (process.argv.includes('--production')) app.use(express.static(fileURLToPath(new URL('../dist', import.meta.url))));
 else {
   const { createServer: createViteServer } = await import('vite');

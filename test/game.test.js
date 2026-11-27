@@ -195,31 +195,6 @@ test('브루스 포스 정답은 즉시 승리하며 정답과 미니게임 해�
   assert.equal(view(room, b).winner, 'opponent');
   assert.ok(attack(room, b, 'brute', { guess: '0012' }).error);
 });
-test('싱글 공격 건너뛰기 후 방어 누적 횟수마다 힌트', () => {
-  const { room, a } = setup('single', 'easy');
-  assert.ok(attack(room, a, 'ransom').error);
-  attack(room, a, 'skip');
-  assert.equal(room.turn, 1);
-  for (let i = 0; i < 3; i++) {
-    tick(room, room.nextAt);
-    assert.equal(room.stage, 'defense');
-    succeed(room, a, room.pending.deadline - 1);
-    transition(room);
-    assert.equal(room.turn, 0);
-    if (i < 2) attack(room, a, 'skip', {}, room.attackDeadline - 1);
-  }
-  assert.equal(a.defenses, 3);
-  assert.equal(view(room, a).me.hint, '3');
-});
-test('싱글 보통 4회/어려움 6회 누적 방어마다 힌트 제공', () => {
-  for (const [difficulty, count] of [['normal', 4], ['hard', 6]]) {
-    const { room, a } = setup('single', difficulty);
-    a.defenses = count - 1;
-    attack(room, a, 'skip'); tick(room, room.nextAt);
-    succeed(room, a, room.pending.deadline - 1);
-    assert.equal(a.hintCount, 1);
-  }
-});
 test('챌린지는 방어만 진행, 목숨 3개 소진 시 종료, 성공만 클리어 집계', () => {
   const { room, a } = setup('single', 'challenge');
   for (let i = 0; i < 3; i++) {
@@ -286,7 +261,7 @@ test('챌린지 피싱은 100% 꽝이고 성공 시 방화벽 대신 클리어 �
   assert.equal(room.pending.reward, 'none');
   assert.equal(view(room, a).mini.reference.item, '꽝');
   succeed(room, a);
-  assert.deepEqual(a.items, { vpn: 0, firewall: 0, ddos: 0 });
+  assert.deepEqual(a.items, { vpn: 0, firewall: 0, ddos: 0, buffering:0 });
   assert.equal(a.clears, 1);
   assert.equal(a.lives, 3);
   assert.equal(room.result.reward, 'none');
@@ -310,18 +285,18 @@ test('싱글 10초 초과는 허용된 공격 행동만 선택한다', () => {
   assert.notEqual(room.stage, 'defense');
 });
 test('상자와 피싱의 100개 확률 구간이 정확히 일치한다', () => {
-  for (const [source, expected] of [['box', { ddos: 35, vpn: 35, firewall: 20, none: 10 }], ['phishing', { ddos: 45, vpn: 45, firewall: 10 }]]) {
+  for (const [source, expected] of [['box', {ddos:20,vpn:20,firewall:20,buffering:20,none:20}], ['phishing', {ddos:20,vpn:20,firewall:20,buffering:20,none:20}]]) {
     const counts = {};
     for (let i = 0; i < 100; i++) { const item = rollItem(source, i); counts[item] = (counts[item] || 0) + 1; }
     assert.deepEqual(counts, expected);
   }
 });
 
-test('싱글 상자/피싱 모두 꽝 80%, 방화벽 20%이고 VPN/DDoS가 나오지 않음', () => {
+test('싱글 상자/피싱은 방화벽 40·버퍼링 40·꽝 20이고 VPN/DDoS 제외', () => {
   for (const source of ['box', 'phishing']) {
     const counts = {};
     for (let i = 0; i < 100; i++) { const item = rollItem(source, i, 'single'); counts[item] = (counts[item] || 0) + 1; }
-    assert.deepEqual(counts, { none: 80, firewall: 20 });
+    assert.deepEqual(counts, {firewall:40,buffering:40,none:20});
   }
   const { room, a } = setup('single');
   a.items.vpn = a.items.ddos = 1;
@@ -330,37 +305,6 @@ test('싱글 상자/피싱 모두 꽝 80%, 방화벽 20%이고 VPN/DDoS가 나�
   assert.equal(a.items.vpn, 1); assert.equal(a.items.ddos, 1);
 });
 
-test('싱글 방어 실패는 방화벽 먼저 소모, 없으면 1자리씩 노출 후 4자리에서 패배', () => {
-  const { room, a, b } = setup('single');
-  a.items.firewall = 2;
-  for (let i = 0; i < 6; i++) {
-    assert.equal(attack(room, a, 'skip', {}, room.attackDeadline - 1).ok, true);
-    tick(room, room.nextAt);
-    const now = room.pending.deadline;
-    act(room, a, { type: 'defend', id: room.pending.id, value: 'invalid' }, now);
-    assert.equal(a.items.firewall, Math.max(0, 1 - i));
-    assert.equal(view(room, a, now).me.exposure, Math.max(0, i - 1));
-    assert.equal(view(room, b, now).me.hint, a.secret.slice(0, Math.max(0, i - 1)));
-    if (i < 5) { assert.equal(room.phase, 'playing'); transition(room); }
-  }
-  assert.equal(room.phase, 'finished');
-  assert.equal(view(room, a).winner, 'opponent');
-  assert.equal(view(room, a).me.exposure, 4);
-  const elapsed = view(room, a, room.endedAt).elapsed;
-  tick(room, room.endedAt + 50000);
-  assert.equal(view(room, a, room.endedAt + 50000).elapsed, elapsed);
-});
-
-test('싱글 피싱의 꽝 보상은 아이템을 늘리지 않으며 성공이면 내 비밀번호는 안전', () => {
-  const { room, a, b } = setup('single');
-  attack(room, a, 'skip');
-  attack(room, b, 'phishing', {}, room.nextAt);
-  room.pending.reward = 'none';
-  succeed(room, a, room.pending.deadline - 1);
-  assert.deepEqual(a.items, { vpn: 0, firewall: 0, ddos: 0 });
-  assert.equal(room.result.reward, 'none');
-  assert.equal(view(room, a).me.exposure, 0);
-});
 test('상자는 공격 차례를 소비하고 결과 대기 중 중복 획득을 막는다', () => {
   const { room, a, b } = setup();
   assert.ok(attack(room, b, 'box').error);

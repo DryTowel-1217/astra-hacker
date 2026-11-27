@@ -30,7 +30,7 @@ try {
   const single = renderToStaticMarkup(React.createElement(GameBoard, { room: view(room, a, 1300), send: () => {}, home: () => {} }));
   assert.equal(single.includes('VPN'), false);
   assert.equal(single.includes('DDoS'), false);
-  assert.ok(single.includes('4자리 모두 노출되면 패배'));
+  assert.ok(single.includes('남은 하트'));assert.equal(single.includes('상대 비밀번호 입력'),false);assert.equal(single.includes('emote-dock'),false);
   room.difficulty = 'challenge'; room.stage = 'preparing'; room.turn = 1;
   const challenge = renderToStaticMarkup(React.createElement(GameBoard, { room: view(room, a, 1400), send: () => {}, home: () => {} }));
   assert.equal(challenge.includes('INVENTORY'), false);
@@ -59,5 +59,14 @@ try {
   const complete = renderToStaticMarkup(React.createElement(ResultScreen, { room: { ...view(room, a, 2200), winner: 'me' }, home: () => {} }));
   assert.ok(complete.includes('TUTORIAL COMPLETE'));
   assert.ok(complete.includes('튜토리얼 완료!'));
+  room.mode='multi';room.difficulty='normal';
+  for(const attack of ['ransom','replay','memory','rhythm','quiz','phishing']){
+    startGame(room,1000);room.turn=0;a.usedAt={};a.attackCount=0;a.spoofBlockedIp=null;
+    act(room,a,{type:'attack',attack},1100);
+    const miniHtml=renderToStaticMarkup(React.createElement(GameBoard,{room:view(room,b,1200),send:()=>{},home:()=>{}}));
+    assert.ok(miniHtml.includes('미니게임'));assert.ok(miniHtml.includes('버퍼링'));
+    if(attack==='rhythm'){assert.ok(miniHtml.includes('SUCCESS'));assert.ok(miniHtml.includes('FAIL'));assert.ok(miniHtml.includes('PERFECT'));}
+    if(attack==='ransom'){assert.equal(miniHtml.includes('draggable'),false);assert.ok(miniHtml.includes('다음 알파벳'));}
+  }
   console.log('PASS: 공격 화면, 노출도, 타이머, 상자, 튜토리얼, 스푸핑 IP 숨김, 승리/패배 화면 렌더링');
 } finally { await vite.close(); }

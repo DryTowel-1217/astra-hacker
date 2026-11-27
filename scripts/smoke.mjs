@@ -38,7 +38,7 @@ try {
   assert.equal('sequence' in attacker.room.mini, false);
   const mini = defender.room.mini;
   // Dispatch all clicks immediately, without waiting for preceding acknowledgments.
-  assert.equal((await act(defender,{type:'defend',id:mini.id,value:mini.sequence})).ok,true);
+  for(const letter of mini.sequence)assert.equal((await act(defender,{type:'defend',id:mini.id,value:letter})).ok,true);
   await until(() => defender.room.stage === 'result');
   assert.equal(defender.room.result.success, true);
   await until(() => defender.room.myTurn && defender.room.stage === 'attack');
@@ -48,9 +48,9 @@ try {
   const phishing = defender.room.mini;
   const value = phishing.options.findIndex((item) => JSON.stringify(item) === JSON.stringify(phishing.reference));
   await act(defender, { type: 'defend', id: phishing.id, value });
-  await until(() => Object.values(defender.room.me.items).reduce((a, b) => a + b) === 1);
-  const item = { VPN: 'vpn', DDoS: 'ddos', '방화벽': 'firewall' }[phishing.reference.item];
-  assert.equal(defender.room.me.items[item], 1);
+  await until(() => defender.room.stage==='result');
+  const item = { VPN: 'vpn', DDoS: 'ddos', '방화벽': 'firewall', '버퍼링':'buffering' }[phishing.reference.item];
+  if(item)assert.equal(defender.room.me.items[item],1);
   await until(() => defender.room.myTurn && defender.room.stage === 'attack');
   if (item === 'ddos') await act(defender, { type: 'ddos' });
   await act(defender, { type: 'attack', attack: 'brute', guess: defender === a ? '3456' : '0012' });

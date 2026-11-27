@@ -6,6 +6,8 @@ export function createLeaderboard(file) {
   function save() { mkdirSync(dirname(file), {recursive:true}); writeFileSync(`${file}.tmp`, JSON.stringify(records,null,2)); renameSync(`${file}.tmp`,file); }
   return {
     best(name) { return records[name]?.score ?? 0; },
+    remove(name) { if(!Object.hasOwn(records,name))return false;delete records[name];save();return true; },
+    clear() { records={};save(); },
     record(name, score) {
       if (!name || !Number.isInteger(score) || score < 0) return;
       if (!Object.hasOwn(records,name) || score > records[name].score) { Object.defineProperty(records,name,{value:{score,updatedAt:Date.now()}, enumerable:true,writable:true,configurable:true}); save(); }

@@ -18,12 +18,12 @@ try{
     await until(()=>room.myTurn&&room.stage==='attack');await action({type:'attack',attack:'skip'});await until(()=>room.stage==='defense');
     const mini=room.mini;seen.push(mini.attack);assert.equal(mini.attack,expected);
     const defend=value=>action({type:'defend',id:mini.id,value});
-    if(mini.attack==='ransom')await defend(mini.sequence);
+    if(mini.attack==='ransom')for(const letter of mini.sequence)await defend(letter);
     else if(mini.attack==='replay')for(const key of mazePath(mini.maze))await defend(key);
     else if(mini.attack==='memory'){await until(()=>!room.mini?.showing);await defend(-1);}
     else if(mini.attack==='rhythm'){
       const origin=Date.now()-mini.beatElapsed;
-      for(const beat of mini.beats){await sleep(Math.max(0,origin+beat-Date.now()-35));await defend('hit');}
+      for(const beat of mini.beats.slice(0,mini.rhythm.target)){await sleep(Math.max(0,origin+beat-Date.now()-35));await defend('hit');}
     }else if(mini.attack==='phishing')await defend(mini.options.findIndex(v=>JSON.stringify(v)===JSON.stringify(mini.reference)));
     else await defend(mini.attack==='spoof'?peerCode:0);
     await until(()=>room.stage==='result');

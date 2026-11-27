@@ -1,3 +1,5 @@
+import { initRhythm, hitRhythm, advanceRhythm, rhythmOutcome } from './rhythm.js';
+import { rhythmElapsed, RHYTHM_NETWORK_GRACE } from '../shared/rhythm.js';
 import { maze, moveMaze, quiz } from './minigames.js';
 import { randomInt, randomBytes } from 'node:crypto';
 import { ATTACKS, DIFFICULTIES, validPassword, interceptOptions, ARROWS, ITEM_NAMES, ITEM_ODDS, SINGLE_ITEM_ODDS, TUTORIAL_DEFENSES } from '../shared/rules.js';
@@ -15,7 +17,7 @@ function shuffle(items) {
   for (let i = result.length - 1; i > 0; i--) { const j = randomInt(i + 1); [result[i], result[j]] = [result[j], result[i]]; }
   return result;
 }
-export const makePlayer = (id, name) => ({ id, name, secret: null, ip: newIp(), ready: false, tutorialDone: false, attackCount: 0, usedAt: {}, spoofBlockedIp: null, hintCount: 0, defenses: 0, clears: 0, lives: 3, items: { vpn: 0, firewall: 0, ddos: 0 }, incomingBoost: 0, logs: [] });
+export const makePlayer = (id, name) => ({ id, name, secret: null, ip: newIp(), ready: false, tutorialDone: false, attackCount: 0, usedAt: {}, spoofBlockedIp: null, hintCount: 0, defenses: 0, clears: 0, lives: 3, items: { vpn: 0, firewall: 0, ddos: 0, buffering: 0 }, quizSeen: [], incomingBoost: 0, logs: [] });
 function log(player, text) {
   player.logs.unshift({ id: (player.logId = (player.logId || 0) + 1), text });
   player.logs = player.logs.slice(0, 30);
@@ -30,7 +32,7 @@ export const cooldown = (player, id) => id === 'brute' || player.usedAt[id] === 
 export function availableAttacks(room, player) {
   const peer = room.players.find((p) => p !== player);
   return Object.keys(ATTACKS).filter((id) => {
-    if (id === 'brute') return true;
+    if (id === 'brute') return room.mode !== 'single' || room.difficulty === 'tutorial';
     if (id === 'intercept' && room.mode === 'single') return false;
     if (id === 'spoof' && room.mode === 'single' && player.id === 'bot' && room.round <= 3) return false;
     if (room.mode === 'single' && room.difficulty === 'tutorial' && player.id !== 'bot') return true;
@@ -62,6 +64,7 @@ function endGame(room, winner, now) { room.phase = 'finished'; room.winner = win
 export function startGame(room, now = Date.now()) {
   room.phase = 'playing'; room.round = 1; room.halfTurns = 0; room.pending = null;
   room.startedAt = now; room.endedAt = null;
+  if(room.mode==='single'){const p=room.players[0];p.maxLives=DIFFICULTIES[room.difficulty].lives || 3;p.lives=p.maxLives;}
   if (hasNoTimer(room)) room.tutorial = { seen: [], index: 0 };
   room.turn = room.mode === 'single' ? 0 : randomInt(2);
   room.stage = room.difficulty === 'challenge' ? 'preparing' : 'attack';
@@ -101,7 +104,7 @@ function finishDefense(room, success, now) {
   }
   const challenge = room.mode === 'single' && room.difficulty === 'challenge';
   if (!success && !saved) {
-    if (challenge) defender.lives--;
+    if (room.mode === 'single' && !hasNoTimer(room)) defender.lives--;
     else if (!hasNoTimer(room)) hint(room, attacker, '상대 방어 실패');
   }
   if (hasNoTimer(room) && defender.id !== 'bot') {
@@ -111,15 +114,14 @@ function finishDefense(room, success, now) {
       log(defender, '모든 미니게임 체험 완료 · 비밀번호 힌트 전체 공개! 내 공격 차례에 정답을 입력하세요.');
     }
   }
-  if (room.mode === 'single' && !challenge && defender.id !== 'bot' && defender.defenses % DIFFICULTIES[room.difficulty].every === 0) hint(room, defender, `방어 ${defender.defenses}회 달성`);
+
   const title = success ? '방어 성공' : saved ? '방화벽으로 보호됨' : '방어 실패';
   if (room.mode === 'multi') defender.incomingBoost = 0;
   log(defender, `${ATTACKS[pending.attack].name} · ${title}`);
   log(attacker, `${ATTACKS[pending.attack].name} · 상대 ${title}`);
   room.result = { kind: 'defense', attack: pending.attack, defender: defender.id, success, saved, title, ...(success && pending.attack === 'phishing' ? { reward: pending.reward } : {}) };
   room.stage = 'result'; room.nextAt = now + 1900;
-  if (challenge && defender.lives <= 0) endGame(room, null, now);
-  if (room.mode === 'single' && !challenge && room.difficulty !== 'tutorial' && defender.id !== 'bot' && attacker.hintCount >= 4) endGame(room, attacker.id, now);
+  if (room.mode === 'single' && !hasNoTimer(room) && defender.id !== 'bot' && defender.lives <= 0) endGame(room, null, now);
 }
 function makePending(room, attack, route, now) {
   const defender = room.players[1 - room.turn];
@@ -144,19 +146,15 @@ function makePending(room, attack, route, now) {
     pending.options = Array.from({ length: 2 + level }, (_, i) => i === pending.answer ? { ...pending.reference } : ({ ...pending.reference, ...pick([{ title: '아이템 획득!' }, { item: `${pending.reference.item} +` }, { stars: pending.reference.stars + 1 }, { seal: '✧' }]) }));
   }
   if (attack === 'replay') pending.maze = maze(Math.min(9, 4 + Math.floor(level / 2)));
-  if (attack === 'quiz') Object.assign(pending, quiz());
+  if (attack === 'quiz') Object.assign(pending, quiz(level, defender));
   if (attack === 'memory') {
     pending.size = 3 + Math.floor((level + 1) / 5);
     pending.sequence = Array.from({length: 3 + level}, () => randomInt(pending.size * pending.size));
-    pending.showUntil = now + pending.sequence.length * 650 + 400;
+    pending.showStart = now + 2000;
+    pending.showUntil = pending.showStart + pending.sequence.length * 650 + 400;
     pending.deadline = seconds === null ? Infinity : pending.showUntil + seconds * 1000;
   }
-  if (attack === 'rhythm') {
-    pending.beats = Array.from({length: 4 + level}, (_, i) => 1300 + i * Math.max(450, 850-level*30));
-    pending.startedAt = now;
-    pending.duration = (pending.beats.at(-1) + 650) / 1000;
-    pending.deadline = hasNoTimer(room) ? Infinity : now + pending.duration * 1000;
-  }
+  if (attack === 'rhythm') initRhythm(pending, now);
   room.pending = pending; room.stage = 'defense';
 }
 export function act(room, player, input, now = Date.now()) {
@@ -164,6 +162,18 @@ export function act(room, player, input, now = Date.now()) {
   const { type } = data;
   if (room.phase !== 'playing') return { error: '진행 중인 게임이 아닙니다.' };
   const mine = room.players.indexOf(player);
+  if (type === 'buffering') {
+    const p=room.pending;
+    if(room.stage!=='defense'||mine===room.turn||data.id!==p?.id)return {error:'내 미니게임 진행 중에 사용할 수 있어요.'};
+    if(room.difficulty==='challenge'||player.items.buffering<1)return {error:'버퍼링 아이템이 없습니다.'};
+    if(p.deadline!==Infinity&&now>=p.deadline){finishDefense(room,false,now);return {error:'이미 제한 시간이 끝났습니다.'};}
+    if(p.deadline===Infinity&&p.attack!=='rhythm')return {error:'제한 시간이 없는 연습에서는 필요하지 않아요.'};
+    player.items.buffering--;
+    const from=Math.max(now,p.freezeUntil||0);p.freezeUntil=from+3000;
+    if(p.deadline!==Infinity)p.deadline+=3000;
+    if(p.attack==='rhythm')p.pauses.push([from,p.freezeUntil]);
+    return {ok:true};
+  }
   if (type === 'vpn') {
     if (room.mode === 'single' && room.difficulty !== 'tutorial') return { error: '싱글 모드에서는 VPN을 사용하지 않습니다.' };
     if (player.items.vpn < 1) return { error: 'VPN 아이템이 없습니다.' };
@@ -186,9 +196,8 @@ export function act(room, player, input, now = Date.now()) {
     if (room.stage !== 'defense' || mine === room.turn || data.id !== pending?.id) return { error: '현재 진행 중인 내 방어가 아닙니다.' };
     if (now >= pending.deadline) { finishDefense(room, false, now); return { ok: true }; }
     if (pending.attack === 'ransom') {
-      const order = data.value;
-      if (!Array.isArray(order) || order.length !== pending.sequence.length || new Set(order).size !== order.length) return { error: '모든 카드를 배치해 주세요.' };
-      finishDefense(room, order.every((v,i)=>v===pending.sequence[i]), now);
+      if(data.value!==pending.sequence[pending.progress])finishDefense(room,false,now);
+      else if(++pending.progress===pending.sequence.length)finishDefense(room,true,now);
     } else if (pending.attack === 'replay') {
       if (!ARROWS.includes(data.value)) return { error: '방향키를 입력해 주세요.' };
       moveMaze(pending.maze, data.value);
@@ -198,9 +207,12 @@ export function act(room, player, input, now = Date.now()) {
       if (data.value !== pending.sequence[pending.progress]) finishDefense(room, false, now);
       else if (++pending.progress === pending.sequence.length) finishDefense(room, true, now);
     } else if (pending.attack === 'rhythm') {
-      const target = pending.beats[pending.progress];
-      if (Math.abs(now - pending.startedAt - target) > 300) finishDefense(room, false, now);
-      else if (++pending.progress === pending.beats.length) finishDefense(room, true, now);
+      if(data.value!=='hit')return {error:'캐치 버튼을 사용하세요.'};
+      const at=Number.isFinite(data.at)?data.at:now;
+      if(at<now-RHYTHM_NETWORK_GRACE||at>now+30||at<=(pending.lastInputAt??-Infinity))return {error:'지난 입력은 처리할 수 없어요.'};
+      if((pending.freezeUntil||0)>now || rhythmElapsed(pending,at)<pending.rhythm.prepareMs)return {error:'준비 또는 버퍼링 중이에요.'};
+      pending.lastInputAt=at;hitRhythm(pending,at,now);
+      const outcome=rhythmOutcome(pending);if(outcome!==null)finishDefense(room,outcome,now);
     } else {
       if (pending.attack === 'spoof' && !pending.options.includes(data.value)) return { error: '표시된 숫자를 선택해 주세요.' };
       if (['intercept', 'phishing', 'quiz'].includes(pending.attack) && (!Number.isInteger(data.value) || data.value < 0 || data.value >= pending.options.length)) return { error: '표시된 선택지를 골라 주세요.' };
@@ -212,7 +224,7 @@ export function act(room, player, input, now = Date.now()) {
   if (room.attackDeadline !== null && now >= room.attackDeadline) { autoAttack(room, now); return { ok: true }; }
   if (data.attack === 'box') {
     if (room.mode === 'multi' && cooldown(player, 'box') > 0) return { error: '보급 상자는 다음 내 공격 차례 2회 동안 사용할 수 없습니다.' };
-    const item = room.difficulty === 'tutorial' ? pick(['ddos', 'vpn', 'firewall', 'none']) : rollItem('box', randomInt(100), room.mode, room.difficulty);
+    const item = room.difficulty === 'tutorial' ? pick(['ddos', 'vpn', 'firewall', 'buffering', 'none']) : rollItem('box', randomInt(100), room.mode, room.difficulty);
     if (room.mode === 'multi') player.usedAt.box = player.attackCount;
     player.attackCount++;
     grantItem(room, player, item, '별빛 보급 상자');
@@ -223,7 +235,7 @@ export function act(room, player, input, now = Date.now()) {
   if (room.mode === 'single' && mine === 0) {
     if (room.difficulty === 'challenge') return { error: '챌린지는 방어만 진행합니다.' };
     if (data.attack === 'skip') { player.attackCount++; log(player, '공격 건너뛰기'); next(room, now); return { ok: true }; }
-    if (room.difficulty !== 'tutorial' && data.attack !== 'brute') return { error: '싱글 공격은 비밀번호 입력 또는 건너뛰기만 가능합니다.' };
+    if (room.difficulty !== 'tutorial') return { error: '싱글은 다음 게임 또는 보급 상자를 선택하세요.' };
   }
   if (!availableAttacks(room, player).includes(data.attack)) return { error: '2턴 재사용 대기 또는 숫자 기억 잠금으로 선택할 수 없는 공격입니다.' };
   if (data.attack === 'brute') {
@@ -248,9 +260,7 @@ function autoAttack(room, now) {
   room.attackDeadline = now + 1;
   log(player, '공격 시간 초과 · 서버가 무작위 행동을 선택했습니다.');
   if (room.mode === 'single' && room.turn === 0) {
-    const attack = pick(['brute', 'skip']);
-    const peer = room.players[1];
-    return act(room, player, { type: 'attack', attack, guess: peer.secret.slice(0, player.hintCount) + newPassword().slice(player.hintCount) }, now);
+    return act(room, player, { type: 'attack', attack:'skip' }, now);
   }
   const attack = pick(availableAttacks(room, player).filter((id) => id !== 'brute'));
   return act(room, player, { type: 'attack', attack, route: randomInt(interceptOptions(defenseLevel(room, room.players[1 - room.turn]))) }, now);
@@ -259,7 +269,10 @@ export function tick(room, now = Date.now()) {
   if (room.phase !== 'playing') return;
   if (room.stage === 'result' && now >= room.nextAt) { next(room, now); return; }
   if (room.stage === 'defense') {
-    if (room.pending.attack === 'rhythm' && now > room.pending.startedAt + room.pending.beats[room.pending.progress] + 300) { finishDefense(room, false, now); return; }
+    if(room.pending.attack==='rhythm'){
+      advanceRhythm(room.pending,now-RHYTHM_NETWORK_GRACE,now);
+      const outcome=rhythmOutcome(room.pending);if(outcome!==null){finishDefense(room,outcome,now);return;}
+    }
     if (room.pending.deadline !== Infinity && now >= room.pending.deadline) { finishDefense(room, false, now); return; }
     const defender = room.players[1 - room.turn];
     if (defender.id === 'bot' && now >= room.pending.botAt) finishDefense(room, randomInt(100) < 55, now);
@@ -290,33 +303,33 @@ export function view(room, player, now = Date.now()) {
   const pending = room.pending;
   let mini = null;
   if (pending && room.stage === 'defense') {
-    mini = { attack: pending.attack, seconds: pending.deadline === Infinity ? null : Math.max(0, (pending.deadline - now) / 1000), duration: pending.duration, level: pending.level, baseLevel: pending.baseLevel, boost: pending.boost };
+    mini = { attack: pending.attack, seconds: pending.deadline === Infinity ? null : Math.max(0, (pending.deadline - Math.max(now,pending.freezeUntil||0)) / 1000), duration: pending.duration, level: pending.level, baseLevel: pending.baseLevel, boost: pending.boost, frozen:now<(pending.freezeUntil||0), freezeSeconds:Math.max(0,((pending.freezeUntil||0)-now)/1000), serverNow:now };
     if (index !== room.turn) {
       mini = { ...mini, id: pending.id, progress: pending.progress,
         ...(pending.options ? { options: pending.options } : {}),
         ...(pending.attack === 'ransom' ? { sequence: pending.sequence } : {}),
         ...(pending.maze ? { maze: pending.maze } : {}),
         ...(pending.question ? { question: pending.question } : {}),
-        ...(pending.attack === 'memory' ? { size: pending.size, showing: now < pending.showUntil, flash: now < pending.showUntil && ((now - (pending.showUntil - pending.sequence.length * 650 - 400)) % 650 < 440) ? pending.sequence[Math.floor((now - (pending.showUntil - pending.sequence.length * 650 - 400)) / 650)] ?? null : null, sequenceLength: pending.sequence.length } : {}),
-        ...(pending.beats ? { beats: pending.beats, beatElapsed: now - pending.startedAt } : {}),
+        ...(pending.attack === 'memory' ? { size:pending.size, preparing:now<pending.showStart, showing:now<pending.showUntil, flash:now>=pending.showStart&&now<pending.showUntil&&(now-pending.showStart)%650<440?pending.sequence[Math.floor((now-pending.showStart)/650)]??null:null, sequenceLength:pending.sequence.length } : {}),
+        ...(pending.beats ? { beats:pending.beats, beatElapsed:rhythmElapsed(pending,now), startedAt:pending.startedAt, rhythm:pending.rhythm, hits:pending.hits, errors:pending.errors, judgement:pending.judgement, pauses:pending.pauses } : {}),
         ...(pending.reference ? { reference: pending.reference } : {}),
       };
     }
   }
   return {
+    requiresPassword:room.mode!=='single'||room.difficulty==='tutorial',
     code: room.code, mode: room.mode, difficulty: room.difficulty, phase: room.phase, stage: room.stage,
     host: room.host === player.id, myTurn: index === room.turn, round: room.round || 1, level: room.round ? baseLevel(room) + 1 : 1,
     attackBoost: room.mode === 'multi' && ['attack', 'defense'].includes(room.stage) ? room.players[1 - room.turn].incomingBoost : 0,
     winner: room.winner ? (room.winner === player.id ? 'me' : 'opponent') : null,
     ...(hasNoTimer(room) && room.tutorial ? { tutorial: { seen: [...room.tutorial.seen], total: TUTORIAL_DEFENSES.length, ready: room.tutorial.seen.length === TUTORIAL_DEFENSES.length } } : {}),
     players: room.players.map((p) => ({ name: p.name, me: p.id === player.id, ready: p.ready, tutorialDone: p.tutorialDone })),
-    me: { secret: player.secret, ip: player.ip, tutorialDone: player.tutorialDone, exposure: peer?.hintCount || 0, items: player.items, hint: peer?.secret?.slice(0, player.hintCount) || '', defenses: player.defenses, clears: player.clears, lives: player.lives, boost: player.incomingBoost },
+    me: { secret: room.mode==='single'&&!hasNoTimer(room)?null:player.secret, ip: player.ip, tutorialDone: player.tutorialDone, exposure: peer?.hintCount || 0, items: player.items, hint:room.mode==='single'&&!hasNoTimer(room)?'':peer?.secret?.slice(0,player.hintCount)||'', defenses: player.defenses, clears: player.clears, lives: player.lives, maxLives:player.maxLives||3, boost: player.incomingBoost },
     peerIp: room.stage === 'defense' && index !== room.turn && pending?.attack === 'spoof' ? null : peer?.ip,
     cooldowns: { ...Object.fromEntries(Object.keys(ATTACKS).map((id) => [id, cooldown(player, id)])), box: room.mode === 'multi' ? cooldown(player, 'box') : 0 },
     elapsed: room.startedAt ? Math.max(0, Math.floor(((room.endedAt ?? now) - room.startedAt) / 1000)) : 0,
     available: peer ? availableAttacks(room, player) : [],
     routeCount: peer ? interceptOptions(room.round ? defenseLevel(room, peer) : 0) : 4,
-    emote: room.emote && now - room.emote.at < 3500 ? room.emote : null,
     mini, logs: player.logs,
     attackSeconds: room.attackDeadline !== null && room.attackDeadline !== undefined ? Math.max(0, (room.attackDeadline - now) / 1000) : null,
     result: room.result ? { ...room.result, defender: room.result.defender === player.id ? 'me' : 'opponent', actor: room.result.actor === player.id ? 'me' : 'opponent' } : null,
