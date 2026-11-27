@@ -15,10 +15,10 @@ const rooms = new Map();
 const rankingFile=process.env.LEADERBOARD_FILE || fileURLToPath(new URL('../data/leaderboard.json', import.meta.url));
 const leaderboard=createLeaderboard(rankingFile);
 app.use(express.json({limit:'8kb'}));
-addAdminRoutes(app,leaderboard,adminPassword(join(dirname(rankingFile),'admin-password.txt')));
+addAdminRoutes(app,leaderboard,adminPassword(join(dirname(rankingFile),'admin-password.txt')),()=>io.emit('leaderboardChanged'));
 function publish(room) {
   if (room.phase === 'finished' && room.difficulty === 'challenge' && !room.recorded) {
-    leaderboard.record(room.rankingName, room.players[0].clears); room.recorded = true;
+    leaderboard.record(room.rankingName, room.players[0].clears); room.recorded = true;io.emit('leaderboardChanged');
   }
   for (const player of room.players) if (player.id !== 'bot') io.to(player.id).emit('room', view(room, player));
 }
@@ -122,7 +122,7 @@ io.on('connection', (socket) => {
   socket.on('leaveRoom', () => leave(socket)); socket.on('disconnect', () => leave(socket));
 });
 app.get('/api/health', (_req, res) => res.json({ ok: true, game: 'Astra Hacker' }));
-app.get('/api/leaderboard', (_req,res)=>res.json(leaderboard.list()));
+app.get('/api/leaderboard', (_req,res)=>res.set('Cache-Control','no-store').json(leaderboard.list()));
 app.get('/leaderboard', (_req,res)=>res.redirect('/?leaderboard=1'));
 app.get('/leaderboard-admin', (_req,res)=>res.redirect('/?admin=1'));
 if (process.argv.includes('--production')) app.use(express.static(fileURLToPath(new URL('../dist', import.meta.url))));

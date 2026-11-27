@@ -94,8 +94,8 @@ test('피싱 성공은 팝업에 표시된 아이템 하나만 지급하고 자�
   assert.equal(room.pending.options.filter((o) => JSON.stringify(o) === JSON.stringify(room.pending.reference)).length, 1);
   const reward = room.pending.reward;
   succeed(room, b);
-  assert.equal(b.items[reward], 1);
-  assert.equal(Object.values(b.items).reduce((a, b) => a + b), 1);
+  if(reward!=='none')assert.equal(b.items[reward], 1);
+  assert.equal(Object.values(b.items).reduce((a, b) => a + b), reward==='none'?0:1);
   assert.equal(a.hintCount, 0);
 });
 test('가로채기는 경로 일치 시 실패, 공격자의 선택 경로는 방어자에게 비공개', () => {
@@ -200,7 +200,7 @@ test('챌린지는 방어만 진행, 목숨 3개 소진 시 종료, 성공만 �
   for (let i = 0; i < 3; i++) {
     tick(room, room.nextAt);
     assert.equal(room.stage, 'defense');
-    tick(room, room.pending.deadline);
+    fail(room,a,room.pending.botAt);
     if (i < 2) transition(room);
   }
   assert.equal(room.phase, 'finished');

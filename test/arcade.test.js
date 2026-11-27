@@ -51,6 +51,7 @@ test('같은 아이디의 최고 기록만 저장하고 재시작 후 복원한�
     store.record('학번_김일맥',8);store.record('학번_김일맥',3);store.record('다른플레이어',9);store.record('__proto__',2);
     assert.equal(store.best('학번_김일맥'),8);assert.equal(store.list()[0].score,9);
     const reloaded=createLeaderboard(file);assert.equal(reloaded.best('학번_김일맥'),8);reloaded.record('학번_김일맥',12);assert.equal(reloaded.list()[0].name,'학번_김일맥');assert.equal(reloaded.best('__proto__'),2);
+    assert.equal(store.best('학번_김일맥'),12);assert.deepEqual(store.list(),reloaded.list());
     assert.equal(validName('a'),false);assert.equal(validName('학번_김일맥'),true);
   }finally{rmSync(folder,{recursive:true,force:true});}
 });

@@ -5,7 +5,7 @@ export default function Tutorial({onFinish,onExit,busy,mode,difficulty}) {
   const [feedback,setFeedback]=useState('');
   const games=mode==='single'?TUTORIAL_DEFENSES:[...TUTORIAL_DEFENSES,'intercept'];
   const steps=[
-    {title:'별빛 미니게임 대결',text:difficulty==='challenge'?'목숨 3개로 미니게임에 도전하세요. 성공한 개수가 최고 기록으로 저장됩니다.': mode==='single'&&difficulty!=='tutorial'?'비밀번호 없이 하트로 버티는 모드예요. 쉬움 5개, 보통 4개, 어려움 3개로 시작하고 방화벽이 없으면 실패 시 하트가 줄어요.':'내 차례에는 행동을 고르고, 상대 차례에는 미니게임에 도전하세요. 상대 비밀번호를 먼저 맞히면 승리합니다.'},
+    {title:'별빛 미니게임 대결',text:difficulty==='challenge'?'목숨 3개로 미니게임에 도전하세요. 성공한 개수가 최고 기록으로 저장됩니다.': mode==='single'&&difficulty!=='tutorial'?'상대 비밀번호를 먼저 맞히면 승리해요. 내 생존 상태는 하트로 표시하며 쉬움 5개, 보통 4개, 어려움 3개예요. 방화벽이 없으면 방어 실패 시 하트가 줄어요. 방어 3/4/6회마다 상대 비밀번호 힌트를 얻어요.':'내 차례에는 행동을 고르고, 상대 차례에는 미니게임에 도전하세요. 상대 비밀번호를 먼저 맞히면 승리합니다.'},
     ...games.map(id=>({id,title:ATTACKS[id].name,text:ATTACKS[id].description+({spoof:' 상대 숫자 코드는 대결 화면에 표시되고 게임 도중에는 가려집니다.',ransom:' A → B → C 순서로 누르면 됩니다. 잘못 누르면 실패하며 입력은 즉시 반영돼요.',memory:' 2초 준비 후 3×3 칸에서 불빛 3개를 보여줘요. 불빛이 모두 꺼지면 입력하세요. 레벨마다 불빛이 늘고 5레벨마다 판도 커집니다.',rhythm:' 2초 준비 후 정박 패킷이 옵니다. PERFECT·GOOD·SOSO는 성공, BAD·OUT은 실패 게이지를 채워요. 레벨이 오르면 BPM이 빨라지고 실패 허용량이 줄어요. 시간 제한은 없어요.',replay:' 벽을 피해 ●을 ✦까지 이동하세요. 화면의 방향 버튼도 사용할 수 있어요.',quiz:' 보기 하나를 선택하면 바로 정답을 확인합니다.'}[id] || '')})),
     {title:'시간과 아이템',text:difficulty==='tutorial'?'연습에서는 제한 시간이 없습니다. 모든 종류를 한 번씩 체험하면 비밀번호 힌트가 공개됩니다. 이후 정답을 입력해 연습을 마치세요.':difficulty==='challenge'?'2회 진행할 때마다 레벨이 올라갑니다. 아이템 없이 도전하며 성공한 미니게임만 클리어로 집계합니다.': mode==='single'?'2턴마다 레벨이 올라갑니다. 상자와 같은 그림 보상은 방화벽 40%·버퍼링 40%·꽝 20%예요. 버퍼링은 내 미니게임 시간을 3초 정지합니다.':'2턴마다 레벨이 올라갑니다. 상자와 같은 그림 보상은 VPN·DDoS·방화벽·버퍼링·꽝 각각 20%예요. 버퍼링은 내 미니게임 시간을 3초 정지하고 방화벽은 실패를 한 번 막아요.'},
   ];

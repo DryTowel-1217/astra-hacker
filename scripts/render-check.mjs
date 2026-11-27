@@ -30,7 +30,8 @@ try {
   const single = renderToStaticMarkup(React.createElement(GameBoard, { room: view(room, a, 1300), send: () => {}, home: () => {} }));
   assert.equal(single.includes('VPN'), false);
   assert.equal(single.includes('DDoS'), false);
-  assert.ok(single.includes('남은 하트'));assert.equal(single.includes('상대 비밀번호 입력'),false);assert.equal(single.includes('emote-dock'),false);
+  assert.ok(single.includes('남은 하트'));assert.equal(single.includes('상대 비밀번호 입력'),true);assert.equal(single.includes('emote-dock'),false);
+  assert.ok(single.includes('확보한 상대 비밀번호 힌트'));assert.ok(single.includes('별빛 보급 상자'));
   room.difficulty = 'challenge'; room.stage = 'preparing'; room.turn = 1;
   const challenge = renderToStaticMarkup(React.createElement(GameBoard, { room: view(room, a, 1400), send: () => {}, home: () => {} }));
   assert.equal(challenge.includes('INVENTORY'), false);

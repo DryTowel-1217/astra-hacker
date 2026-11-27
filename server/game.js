@@ -32,7 +32,7 @@ export const cooldown = (player, id) => id === 'brute' || player.usedAt[id] === 
 export function availableAttacks(room, player) {
   const peer = room.players.find((p) => p !== player);
   return Object.keys(ATTACKS).filter((id) => {
-    if (id === 'brute') return room.mode !== 'single' || room.difficulty === 'tutorial';
+    if (id === 'brute') return room.difficulty !== 'challenge';
     if (id === 'intercept' && room.mode === 'single') return false;
     if (id === 'spoof' && room.mode === 'single' && player.id === 'bot' && room.round <= 3) return false;
     if (room.mode === 'single' && room.difficulty === 'tutorial' && player.id !== 'bot') return true;
@@ -114,6 +114,7 @@ function finishDefense(room, success, now) {
       log(defender, '모든 미니게임 체험 완료 · 비밀번호 힌트 전체 공개! 내 공격 차례에 정답을 입력하세요.');
     }
   }
+  if(room.mode==='single'&&!hasNoTimer(room)&&!challenge&&defender.id!=='bot'&&defender.defenses%DIFFICULTIES[room.difficulty].every===0)hint(room,defender,`방어 ${defender.defenses}회 달성`);
 
   const title = success ? '방어 성공' : saved ? '방화벽으로 보호됨' : '방어 실패';
   if (room.mode === 'multi') defender.incomingBoost = 0;
@@ -235,7 +236,7 @@ export function act(room, player, input, now = Date.now()) {
   if (room.mode === 'single' && mine === 0) {
     if (room.difficulty === 'challenge') return { error: '챌린지는 방어만 진행합니다.' };
     if (data.attack === 'skip') { player.attackCount++; log(player, '공격 건너뛰기'); next(room, now); return { ok: true }; }
-    if (room.difficulty !== 'tutorial') return { error: '싱글은 다음 게임 또는 보급 상자를 선택하세요.' };
+    if (room.difficulty !== 'tutorial' && data.attack !== 'brute') return { error: '싱글은 비밀번호 입력, 건너뛰기 또는 보급 상자를 선택하세요.' };
   }
   if (!availableAttacks(room, player).includes(data.attack)) return { error: '2턴 재사용 대기 또는 숫자 기억 잠금으로 선택할 수 없는 공격입니다.' };
   if (data.attack === 'brute') {
@@ -260,7 +261,8 @@ function autoAttack(room, now) {
   room.attackDeadline = now + 1;
   log(player, '공격 시간 초과 · 서버가 무작위 행동을 선택했습니다.');
   if (room.mode === 'single' && room.turn === 0) {
-    return act(room, player, { type: 'attack', attack:'skip' }, now);
+    const attack=pick(['brute','skip']),peer=room.players[1];
+    return act(room, player, { type: 'attack', attack, guess:peer.secret.slice(0,player.hintCount)+newPassword().slice(player.hintCount) }, now);
   }
   const attack = pick(availableAttacks(room, player).filter((id) => id !== 'brute'));
   return act(room, player, { type: 'attack', attack, route: randomInt(interceptOptions(defenseLevel(room, room.players[1 - room.turn]))) }, now);
@@ -324,7 +326,7 @@ export function view(room, player, now = Date.now()) {
     winner: room.winner ? (room.winner === player.id ? 'me' : 'opponent') : null,
     ...(hasNoTimer(room) && room.tutorial ? { tutorial: { seen: [...room.tutorial.seen], total: TUTORIAL_DEFENSES.length, ready: room.tutorial.seen.length === TUTORIAL_DEFENSES.length } } : {}),
     players: room.players.map((p) => ({ name: p.name, me: p.id === player.id, ready: p.ready, tutorialDone: p.tutorialDone })),
-    me: { secret: room.mode==='single'&&!hasNoTimer(room)?null:player.secret, ip: player.ip, tutorialDone: player.tutorialDone, exposure: peer?.hintCount || 0, items: player.items, hint:room.mode==='single'&&!hasNoTimer(room)?'':peer?.secret?.slice(0,player.hintCount)||'', defenses: player.defenses, clears: player.clears, lives: player.lives, maxLives:player.maxLives||3, boost: player.incomingBoost },
+    me: { secret: room.mode==='single'&&!hasNoTimer(room)?null:player.secret, ip: player.ip, tutorialDone: player.tutorialDone, exposure: peer?.hintCount || 0, items: player.items, hint:room.difficulty==='challenge'?'':peer?.secret?.slice(0,player.hintCount)||'', defenses: player.defenses, clears: player.clears, lives: player.lives, maxLives:player.maxLives||3, boost: player.incomingBoost },
     peerIp: room.stage === 'defense' && index !== room.turn && pending?.attack === 'spoof' ? null : peer?.ip,
     cooldowns: { ...Object.fromEntries(Object.keys(ATTACKS).map((id) => [id, cooldown(player, id)])), box: room.mode === 'multi' ? cooldown(player, 'box') : 0 },
     elapsed: room.startedAt ? Math.max(0, Math.floor(((room.endedAt ?? now) - room.startedAt) / 1000)) : 0,

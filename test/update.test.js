@@ -49,10 +49,10 @@ test('120문항은 고유하며 난이도 우선으로 출제하고 모두 소�
   for(let i=0;i<120;i++){const q=quiz(0,p);assert.ok(!seen.has(q.quizId));seen.add(q.quizId);if(i<40)assert.equal(q.quizTier,0);}
   const q=quiz(8,p);assert.equal(p.quizSeen.length,1);assert.equal(q.quizTier,2);
 });
-test('싱글은 쉬움5/보통4/어려움3 하트로 버티며 비밀번호는 전송/입력하지 않는다',()=>{
+test('싱글은 내 비밀번호 대신 하트5/4/3을 쓰며 상대 비밀번호 입력은 유지한다',()=>{
   for(const [difficulty,lives] of [['easy',5],['normal',4],['hard',3]]){
-    const {room,a,b}=setup(difficulty,'single');assert.equal(a.lives,lives);assert.equal(view(room,a).me.secret,null);assert.equal(view(room,a).requiresPassword,false);assert.equal(availableAttacks(room,a).includes('brute'),false);
-    assert.ok(act(room,a,{type:'attack',attack:'brute',guess:b.secret},1100).error);
+    const {room,a,b}=setup(difficulty,'single');assert.equal(a.lives,lives);assert.equal(view(room,a).me.secret,null);assert.equal(view(room,a).requiresPassword,false);assert.equal(availableAttacks(room,a).includes('brute'),true);
+    assert.ok(act(room,a,{type:'attack',attack:'brute',guess:'x'},1100).error);
     a.items.firewall=1;
     for(let i=0;i<lives+1;i++){
       room.stage='attack';room.turn=1;room.attackDeadline=null;b.usedAt={};act(room,b,{type:'attack',attack:'ransom'},2000+i*10000);const p=room.pending;

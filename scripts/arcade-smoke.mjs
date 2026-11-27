@@ -36,5 +36,16 @@ try{
   await until(()=>room.phase==='finished',65000);
   const ranking=await fetch(url+'/api/leaderboard').then(r=>r.json());assert.equal(ranking.find(r=>r.name==='test_arcade_player').score,0);
   await send('logout');const login=await send('login',{name:'test_arcade_player'});assert.equal(login.best,0);
+  if(process.env.TEST_ADMIN_PASSWORD){
+    const result=await fetch(url+'/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:process.env.TEST_ADMIN_PASSWORD})});
+    assert.equal(result.status,200);const {token}=await result.json();
+    const headers={Authorization:`Bearer ${token}`};
+    const publicResponse=await fetch(url+'/api/leaderboard');assert.equal(publicResponse.headers.get('cache-control'),'no-store');
+    const adminResponse=await fetch(url+'/api/admin/leaderboard',{headers});assert.equal(adminResponse.status,200);assert.equal(adminResponse.headers.get('cache-control'),'no-store');assert.deepEqual(await adminResponse.json(),await publicResponse.json());
+    const notification=new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error('Ranking update notification missing')),3000);s.once('leaderboardChanged',()=>{clearTimeout(timeout);resolve();});});
+    const removed=await fetch(url+'/api/admin/player',{method:'DELETE',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({name:'test_arcade_player'})});assert.equal(removed.status,200);await notification;
+    assert.deepEqual(await (await fetch(url+'/api/leaderboard')).json(),[]);assert.deepEqual(await (await fetch(url+'/api/admin/leaderboard',{headers})).json(),[]);
+    console.log('PASS: public/admin rankings match, cache disabled, deletion broadcast and refresh');
+  }
   console.log('PASS: 7-game tutorial, maze, sorting, rhythm, completion, login/logout, challenge ranking');
 }finally{s.disconnect();}
