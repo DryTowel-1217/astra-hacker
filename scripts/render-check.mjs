@@ -56,12 +56,15 @@ try {
   startGame(room, 2000);
   const practice = renderToStaticMarkup(React.createElement(GameBoard, { room: view(room, a, 2100), send: () => {}, home: () => {} }));
   assert.ok(practice.includes('튜토리얼 진행 상황'));
-  assert.ok(practice.includes('다음 방어 연습'));
+  assert.doesNotMatch(practice,/내 비밀번호|별빛 보급 상자|건너뛰기|내 아이템/);
+  room.stage='attack';room.turn=0;room.tutorial.seen=Array(6).fill('ransom');a.hintCount=4;
+  const last=renderToStaticMarkup(React.createElement(GameBoard,{room:view(room,a,2200)}));
+  assert.match(last,/비밀번호 맞히기/);assert.doesNotMatch(last,/별빛 보급 상자|건너뛰기|attack-card/);
   const complete = renderToStaticMarkup(React.createElement(ResultScreen, { room: { ...view(room, a, 2200), winner: 'me' }, home: () => {} }));
   assert.ok(complete.includes('TUTORIAL COMPLETE'));
   assert.ok(complete.includes('튜토리얼 완료!'));
   room.mode='multi';room.difficulty='normal';
-  for(const attack of ['ransom','replay','memory','rhythm','quiz','phishing']){
+  for(const attack of ['ransom','replay','memory','rhythm','phishing']){
     startGame(room,1000);room.turn=0;a.usedAt={};a.attackCount=0;a.spoofBlockedIp=null;
     act(room,a,{type:'attack',attack},1100);
     const miniHtml=renderToStaticMarkup(React.createElement(GameBoard,{room:view(room,b,1200),send:()=>{},home:()=>{}}));

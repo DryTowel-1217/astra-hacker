@@ -16,8 +16,8 @@ test('싱글의 모든 난이도는 찍기를 제외하고 멀티는 유지한�
   for(const d of ['easy','normal','hard','challenge','tutorial']){const {room,a,b}=setup(d);assert.equal(availableAttacks(room,b).includes('intercept'),false);assert.equal(availableAttacks(room,a).includes('intercept'),false);}
   const {room,b}=setup('normal','multi');assert.ok(availableAttacks(room,b).includes('intercept'));
 });
-test('기억력은 3×3·3개로 시작, 5레벨마다 판 증가, 표시 중 입력 차단',()=>{
-  for(const [round,size,count] of [[1,3,3],[9,4,7]]){
+test('기억력은 3×3·3개로 시작, 판 고정, 표시 중 입력 차단',()=>{
+  for(const [round,size,count] of [[1,3,3],[9,3,7],[17,3,11]]){
     const {room,a,b}=setup();room.round=round;launch(room,b,'memory');
     assert.equal(room.pending.size,size);assert.equal(room.pending.sequence.length,count);
     assert.ok(act(room,a,{type:'defend',id:room.pending.id,value:room.pending.sequence[0]},1200).error);
@@ -28,10 +28,16 @@ test('기억력은 3×3·3개로 시작, 5레벨마다 판 증가, 표시 중 �
 });
 test('리듬은 서버 수신 시각으로 판정하고 놓친 패킷은 자동 실패한다',()=>{
   const {room,a,b}=setup();launch(room,b,'rhythm');solve(room,a);assert.equal(room.result.success,true);
-  const other=setup('tutorial');launch(other.room,other.b,'rhythm');tick(other.room,other.room.pending.startedAt+other.room.pending.beats[other.room.pending.rhythm.maxErrors]+1000);assert.equal(other.room.result.success,false);
+  const other=setup('hard');launch(other.room,other.b,'rhythm');tick(other.room,other.room.pending.startedAt+other.room.pending.beats[other.room.pending.rhythm.maxErrors]+1000);assert.equal(other.room.result.success,false);
 });
-test('퀴즈 정답은 공격자와 방어자 응답에 포함되지 않는다',()=>{
-  const {room,a,b}=setup();launch(room,b,'quiz');assert.equal(view(room,a).mini.answer,undefined);assert.equal(view(room,b).mini.options,undefined);solve(room,a);assert.equal(a.clears,1);
+test('멀티에서 퀴즈는 선택 불가, DDoS 두 개는 불빛만 두 개 늘린다',()=>{
+  const {room,a,b}=setup('normal','multi');room.round=9;
+  assert.ok(act(room,b,{type:'attack',attack:'quiz'},1100).error);
+  b.items.ddos=2;
+  for(let i=0;i<2;i++)assert.ok(act(room,b,{type:'ddos'},1100).ok);
+  launch(room,b,'memory');
+  assert.equal(room.pending.size,3);assert.equal(room.pending.sequence.length,9);
+  solve(room,a);assert.equal(a.incomingBoost,0);
 });
 test('미로는 항상 출구에 도달 가능하고 벽 통과를 차단한다',()=>{
   for(let n=0;n<30;n++){const {room,a,b}=setup();launch(room,b,'replay');const p=room.pending;assert.ok(mazePath(p.maze).length>0);act(room,a,{type:'defend',id:p.id,value:'ArrowUp'},1200);assert.equal(p.maze.position,0);solve(room,a);assert.equal(room.result.success,true);}

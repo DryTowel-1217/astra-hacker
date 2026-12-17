@@ -14,12 +14,13 @@ export function useLeaderboard({enabled=true,token,url='/api/leaderboard'}={}) {
     setLoading(true);
     try{const next=await fetchLeaderboard({url,token,signal:controller.signal});if(id===version.current){setRows(next);setError('');}}
     catch(e){if(e.name!=='AbortError'&&id===version.current)setError(e.message);}
-    finally{if(id===version.current)setLoading(false);}
+    finally{if(id===version.current){request.current=null;setLoading(false);}}
   },[token,url]);
   useEffect(()=>{
     if(!enabled)return;
     const update=()=>{void reload();};update();
-    const timer=setInterval(update,10000);
+    // A sleeping deployment may take longer than one polling interval to wake.
+    const timer=setInterval(()=>{ if(!request.current)update(); },10000);
     window.addEventListener('focus',update);window.addEventListener('astra-leaderboard-changed',update);
     return()=>{clearInterval(timer);window.removeEventListener('focus',update);window.removeEventListener('astra-leaderboard-changed',update);++version.current;request.current?.abort();};
   },[enabled,reload]);

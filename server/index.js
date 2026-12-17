@@ -6,7 +6,7 @@ import { randomInt } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
-import { DIFFICULTIES, validPassword } from '../shared/rules.js';
+import { DIFFICULTIES, TUTORIAL_DEFENSES, validPassword } from '../shared/rules.js';
 import { createLeaderboard, validName } from './leaderboard.js';
 import { act, makePlayer, newPassword, startGame, tick, view } from './game.js';
 
@@ -60,19 +60,28 @@ io.on('connection', (socket) => {
     const mode = data.mode === 'single' ? 'single' : 'multi';
     const difficulty = mode === 'single' && Object.hasOwn(DIFFICULTIES, data.difficulty) ? data.difficulty : mode === 'multi' ? 'normal' : 'easy';
     if (difficulty === 'challenge' && !socket.data.playerName) return reply({error:'챌린지 기록을 남기려면 먼저 로그인해 주세요.'});
-    if ((mode==='multi'||difficulty==='tutorial') && !validPassword(data.secret)) return reply({ error: '숫자 4자리 비밀번호를 설정해 주세요.' });
+    if (mode==='multi' && !validPassword(data.secret)) return reply({ error: '숫자 4자리 비밀번호를 설정해 주세요.' });
+    if (difficulty === 'light' && (!TUTORIAL_DEFENSES.includes(data.game) ||
+        !Number.isInteger(data.level) || data.level < 1 || data.level > 9)) {
+      return reply({ error: '연습할 미니게임과 레벨을 선택해 주세요.' });
+    }
     leave(socket);
     let code; do { code = String(randomInt(10000, 100000)); } while (rooms.has(code));
     const player = makePlayer(socket.id, 'Player 1');
-    player.secret = validPassword(data.secret) ? data.secret : newPassword(); player.ready = true;
+    player.secret = mode === 'multi' ? data.secret : null; player.ready = true;
     const room = { code, host: socket.id, mode, difficulty, phase: 'lobby', players: [player], winner: null };
     room.rankingName = socket.data.playerName;
     if (mode === 'single') {
+      if (difficulty === 'light') room.practice = { game: data.game, level: data.level };
       player.items.firewall = DIFFICULTIES[difficulty].firewalls;
       const bot = makePlayer('bot', 'AI'); bot.secret = newPassword(); bot.ready = true; bot.tutorialDone = true;
       room.players.push(bot);
     }
     rooms.set(code, room); socket.data.roomCode = code;
+    if (difficulty === 'light' || difficulty === 'tutorial') {
+      player.tutorialDone = true;
+      launch(room);
+    }
     publish(room); reply({ ok: true });
   });
   handle('joinRoom', (data, reply) => {
@@ -84,7 +93,7 @@ io.on('connection', (socket) => {
   });
   handle('setSecret', (data, reply) => {
     const room = rooms.get(socket.data.roomCode);
-    if (!room || room.phase !== 'lobby') return reply({ error: '대기실에서만 설정할 수 있습니다.' });
+    if (!room || room.mode !== 'multi' || room.phase !== 'lobby') return reply({ error: '대기실에서만 설정할 수 있습니다.' });
     if (!validPassword(data.secret)) return reply({ error: '숫자 4자리를 입력해 주세요.' });
     const player = room.players.find((p) => p.id === socket.id);
     player.secret = data.secret; player.ready = true; publish(room); reply({ ok: true });
@@ -100,7 +109,7 @@ io.on('connection', (socket) => {
     const room = rooms.get(socket.data.roomCode);
     if (!room || room.phase !== 'lobby') return reply({ error: '게임 시작 전에 튜토리얼을 완료해 주세요.' });
     const player = room.players.find((p) => p.id === socket.id);
-    if (!player.secret) return reply({ error: '비밀번호를 먼저 설정해 주세요.' });
+    if (room.mode === 'multi' && !player.secret) return reply({ error: '비밀번호를 먼저 설정해 주세요.' });
     player.tutorialDone = true;
     if (room.mode === 'single') launch(room);
     publish(room); reply({ ok: true });
@@ -128,7 +137,10 @@ app.get('/leaderboard-admin', (_req,res)=>res.redirect('/?admin=1'));
 if (process.argv.includes('--production')) app.use(express.static(fileURLToPath(new URL('../dist', import.meta.url))));
 else {
   const { createServer: createViteServer } = await import('vite');
-  const vite = await createViteServer({ server: { middlewareMode: true, hmr: { server: http } }, appType: 'spa' });
+  const vite = await createViteServer({ server: { middlewareMode: true, hmr: { server: http },
+    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/data/**', '**/backups/**'] },
+    watch: { ignored: ['**/data/**'] },
+  }, appType: 'spa' });
   app.use(vite.middlewares);
 }
 const port = Number(process.env.PORT || 3000);

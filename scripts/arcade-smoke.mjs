@@ -12,10 +12,17 @@ async function until(fn,timeout=15000){const end=Date.now()+timeout;while(!fn())
 try{
   await new Promise((resolve,reject)=>{s.once('connect',resolve);s.once('connect_error',reject);});
   await send('login',{name:'test_arcade_player'});
-  await send('createRoom',{mode:'single',difficulty:'tutorial',secret:'0123'});await send('tutorialComplete');
+  await send('createRoom',{mode:'single',difficulty:'light',game:'ransom',level:4});
+  await until(()=>room.mini?.attack==='ransom');
+  assert.equal(room.mini.sequence.length,6);
+  await action({type:'defend',id:room.mini.id,value:'Z'});
+  await action({type:'retry'});await until(()=>room.mini?.attack==='ransom');
+  assert.deepEqual(await (await fetch(url+'/api/leaderboard')).json(),[]);
+  await send('createRoom',{mode:'single',difficulty:'tutorial'});
+  assert.equal(room.requiresPassword,false); assert.equal(room.me.secret,null);
   const seen=[];
   for(const expected of TUTORIAL_DEFENSES){
-    await until(()=>room.myTurn&&room.stage==='attack');await action({type:'attack',attack:'skip'});await until(()=>room.stage==='defense');
+    assert.equal(room.myTurn,false);await until(()=>room.stage==='defense');
     const mini=room.mini;seen.push(mini.attack);assert.equal(mini.attack,expected);
     const defend=value=>action({type:'defend',id:mini.id,value});
     if(mini.attack==='ransom')for(const letter of mini.sequence)await defend(letter);
@@ -47,5 +54,5 @@ try{
     assert.deepEqual(await (await fetch(url+'/api/leaderboard')).json(),[]);assert.deepEqual(await (await fetch(url+'/api/admin/leaderboard',{headers})).json(),[]);
     console.log('PASS: public/admin rankings match, cache disabled, deletion broadcast and refresh');
   }
-  console.log('PASS: 7-game tutorial, maze, sorting, rhythm, completion, login/logout, challenge ranking');
+  console.log('PASS: light mode, 6-game tutorial, maze, sorting, rhythm, completion, login/logout, challenge ranking');
 }finally{s.disconnect();}

@@ -1,19 +1,101 @@
 import { useLeaderboard } from './useLeaderboard.js';
-import React, { useEffect, useState } from 'react';
+import { DEPLOYED_GAME } from '../shared/deployment.js';
+import React, { useState } from 'react';
 export function Login({onLogin,error,busy}) {
   const [name,setName]=useState('');
   return <div className="modal-scrim account-scrim"><form className="modal login-modal" role="dialog" aria-modal="true" aria-labelledby="login-title" onSubmit={e=>{e.preventDefault();onLogin(name);}}><span className="modal-ornament">✦</span><p className="eyebrow">WELCOME TO ASTRA</p><h2 id="login-title">플레이어 로그인</h2><p className="modal-description">챌린지 최고 기록을 남길 아이디를 입력하세요.<br/>비밀번호 없이 같은 아이디로 기록을 이어갈 수 있어요.</p><label htmlFor="player-name">아이디</label><input className="name-input" id="player-name" placeholder="예시) 학번_김일맥" value={name} onChange={e=>setName(e.target.value)} minLength={2} maxLength={30} autoFocus required autoComplete="username"/>{error&&<p role="alert">{error}</p>}<button className="gold-button" disabled={busy||name.trim().length<2}>로그인</button></form></div>;
 }
 export function Leaderboard({home}) {
   const {rows,error,loading}=useLeaderboard();
-  return <main className="leaderboard-page"><p className="eyebrow">CHALLENGE LEADERBOARD</p><h1>별빛 챌린지 랭킹</h1><p>각 플레이어의 가장 높은 클리어 기록 · 같은 점수는 먼저 달성한 순서</p><button className="quiet-button" onClick={home}>시작 화면으로</button>{error&&<p role="alert">{error}</p>}<div className="ranking-podium">{rows?.slice(0,3).map(r=><article key={r.name} className={`podium-place place-${r.rank}`}><span>{r.rank===1?'♛':'✦'} {r.rank}등</span><h2>{r.name}</h2><strong>{r.score}<small>개 클리어</small></strong></article>)}</div>{!!rows?.length&&<table><thead><tr><th>순위</th><th>플레이어</th><th>최고 클리어</th></tr></thead><tbody>{rows?.slice(3).map(r=><tr key={r.name}><td>{r.rank}</td><td>{r.name}</td><td>{r.score}개</td></tr>)}</tbody></table>}{rows===null&&!error&&<p>기록을 불러오는 중…</p>}{rows?.length===0&&<p>첫 번째 챌린지 기록의 주인공이 되어 보세요!</p>}</main>;
+  return <main className="leaderboard-page"><p className="eyebrow">CHALLENGE LEADERBOARD</p><h1>별빛 챌린지 랭킹</h1><p>각 플레이어의 가장 높은 클리어 기록 · 같은 점수는 먼저 달성한 순서</p><button className="quiet-button" onClick={home}>시작 화면으로</button>{error&&<p role="alert">{error}</p>}<div className="ranking-podium">{rows?.slice(0,3).map(r=><article key={r.name} className={`podium-place place-${r.rank}`}><span>{r.rank===1?'♛':'✦'} {r.rank}등</span><h2>{r.name}</h2><strong>{r.score}<small>개 클리어</small></strong></article>)}</div>{rows?.length>3&&<table><thead><tr><th>순위</th><th>플레이어</th><th>최고 클리어</th></tr></thead><tbody>{rows?.slice(3).map(r=><tr key={r.name}><td>{r.rank}</td><td>{r.name}</td><td>{r.score}개</td></tr>)}</tbody></table>}{rows===null&&!error&&<p>기록을 불러오는 중…</p>}{rows?.length===0&&<p>첫 번째 챌린지 기록의 주인공이 되어 보세요!</p>}</main>;
+}
+
+async function adminRequest(path, method, token, body) {
+  const response = await fetch('/api/admin/'+path, {
+    method, cache:'no-store',
+    headers:{'Content-Type':'application/json', ...(token ? {Authorization:'Bearer '+token} : {})},
+    body:body ? JSON.stringify(body) : undefined,
+  });
+  const result=await response.json();
+  if(!response.ok) throw Object.assign(Error(result.error || '요청에 실패했어요.'),{status:response.status});
+  return result;
+}
+
+function AdminLogin({remote=false, busy, submit}) {
+  const [password,setPassword]=useState('');
+  const label=remote?'배포 서버 관리자 비밀번호':'관리자 비밀번호';
+  return <form className="admin-login" onSubmit={e=>{e.preventDefault();submit(password);setPassword('');}}>
+    <label htmlFor="admin-password">{label}</label>
+    <input id="admin-password" type="password" className="name-input" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required/>
+    <button className="gold-button" disabled={busy}>{remote?'삭제 권한 인증':'관리자 로그인'}</button>
+  </form>;
 }
 
 export function AdminLeaderboard({home}) {
-  const [token,setToken]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
-  const {rows,error:loadError,loading,reload}=useLeaderboard({enabled:!!token,token,url:'/api/admin/leaderboard'});
-  async function request(path,method,body){const response=await fetch('/api/admin/'+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:body?JSON.stringify(body):undefined});const result=await response.json();if(!response.ok){if(response.status===401&&path!=='login')setToken('');throw Error(result.error||'요청을 처리하지 못했어요.');}return result;}
-  async function login(e){e.preventDefault();setBusy(true);setError('');try{const result=await request('login','POST',{password});setToken(result.token);setPassword('');}catch(e){setError(e.message);}finally{setBusy(false);}}
-  async function remove(name){if(!window.confirm(name?`“${name}”의 이름과 최고 기록을 삭제할까요?`:'전체 리더보드를 초기화할까요? 모든 이름과 기록이 삭제됩니다.'))return;setBusy(true);setError('');try{await request(name?'player':'leaderboard','DELETE',name?{name}:undefined);await reload();}catch(e){setError(e.message);}finally{setBusy(false);}}
-  return <main className="leaderboard-page admin-page"><p className="eyebrow">LEADERBOARD ADMIN</p><h1>리더보드 관리</h1><button className="quiet-button" onClick={home}>시작 화면으로</button>{(error||loadError)&&<p role="alert">{error||loadError}</p>}{!token?<form onSubmit={login} className="admin-login"><label htmlFor="admin-password">관리자 비밀번호</label><input id="admin-password" className="name-input" type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required/><button className="gold-button" disabled={busy}>관리자 로그인</button></form>:<><div className="admin-actions"><button className="quiet-button" disabled={busy} onClick={()=>remove()}>전체 기록 초기화</button><button className="quiet-button" disabled={busy} onClick={()=>{setError('');void reload();}}>{loading?'불러오는 중…':'새로고침'}</button><button className="quiet-button" disabled={busy} onClick={async()=>{try{await request('logout','POST');}finally{setToken('');}}}>관리자 로그아웃</button></div><table><thead><tr><th>순위</th><th>플레이어</th><th>기록</th><th>관리</th></tr></thead><tbody>{rows?.map(r=><tr key={r.name}><td>{r.rank}</td><td>{r.name}</td><td>{r.score}</td><td><button className="quiet-button" disabled={busy} onClick={()=>remove(r.name)}>삭제</button></td></tr>)}</tbody></table>{loading&&rows===null&&<p>기록을 불러오는 중…</p>}{rows?.length===0&&!loadError&&<p>저장된 기록이 없습니다.</p>}</>}</main>;
+  const local = ['localhost','127.0.0.1','[::1]'].includes(location.hostname);
+  const [token,setToken]=useState(''), [remote,setRemote]=useState(local);
+  const [error,setError]=useState(''), [busy,setBusy]=useState(false);
+  const [canEditRemote,setCanEditRemote]=useState(false);
+  async function request(path, method, body) {
+    setBusy(true);setError('');
+    try {
+      const result=await adminRequest(path,method,token,body);
+      if(path==='login')setToken(result.token);
+      if(path==='deployed/login')setCanEditRemote(true);
+      return true;
+    } catch(e) {
+      if(e.status===401)setToken('');
+      if(e.status===403)setCanEditRemote(false);
+      setError(e.message);
+      return false;
+    } finally {
+      if(path==='logout'||(path==='login'&&!token))setCanEditRemote(false);
+      if(path==='logout')setToken('');
+      setBusy(false);
+    }
+  }
+  return <main className="leaderboard-page admin-page">
+    <p className="eyebrow">LEADERBOARD ADMIN</p><h1>리더보드 관리</h1>
+    <button className="quiet-button" onClick={home}>시작 화면으로</button>
+    {error&&<p role="alert">{error}</p>}
+    {!token ? <><p className="admin-source">{location.host} 관리자 계정으로 로그인하세요.</p>
+      <AdminLogin busy={busy} submit={password=>request('login','POST',{password})}/></> : <>
+      <div className="admin-actions">
+        {local && [true,false].map(target=><button key={String(target)} className="quiet-button" disabled={busy} aria-pressed={remote===target}
+          onClick={()=>{setRemote(target);setError('');}}>{target?'배포 사이트':'이 컴퓨터'}</button>)}
+        <button className="quiet-button" disabled={busy} onClick={()=>request('logout','POST')}>관리자 로그아웃</button>
+      </div>
+      <AdminRecords key={String(remote)} {...{token,remote,busy,request,canEditRemote}} clearError={()=>setError('')}/>
+    </>}
+  </main>;
+}
+
+function AdminRecords({token,remote,busy,request,canEditRemote,clearError}) {
+  const prefix=remote?'deployed/':'';
+  const origin=remote?DEPLOYED_GAME:location.origin;
+  const {rows,error,loading,reload}=useLeaderboard({token,url:'/api/admin/'+prefix+'leaderboard'});
+  const canEdit=!remote||canEditRemote;
+  async function remove(name) {
+    const scope=name?'“'+name+'”의 이름과 최고 기록을 삭제할까요?':'모든 이름과 기록을 삭제할까요?';
+    if(!window.confirm(origin+'\n'+scope))return;
+    if(await request(prefix+(name?'player':'leaderboard'),'DELETE',name?{name}:undefined))await reload();
+  }
+  return <>
+    <div className="admin-source">
+      <a href={origin+'/leaderboard'} target="_blank" rel="noreferrer">{new URL(origin).host} 공개 랭킹 ↗</a>
+      <button className="quiet-button" disabled={busy} onClick={()=>{clearError();void reload();}}>{loading?'불러오는 중…':'새로고침'}</button>
+      {canEdit&&<button className="quiet-button" disabled={busy||loading||!!error||!rows?.length} onClick={()=>remove()}>전체 기록 초기화</button>}
+    </div>
+    {error&&<p role="alert">{error}</p>}
+    {loading&&rows===null&&<p>기록을 불러오는 중…</p>}
+    {rows?.length===0&&!error&&<p>이 서버에 저장된 기록이 없습니다.</p>}
+    {!!rows?.length&&<table><thead><tr><th>순위</th><th>플레이어</th><th>기록</th><th>관리</th></tr></thead>
+      <tbody>{rows.map(r=><tr key={r.name}><td>{r.rank}</td><td>{r.name}</td><td>{r.score}개</td>
+        <td>{canEdit?<button className="quiet-button" disabled={busy||loading||!!error} onClick={()=>remove(r.name)}>삭제</button>:<small>읽기 전용</small>}</td>
+      </tr>)}</tbody></table>}
+    {!canEdit&&<details className="remote-edit"><summary>배포 사이트 기록 관리</summary>
+      <p>삭제하려면 {new URL(origin).host}의 관리자 비밀번호로 인증하세요. 이 비밀번호는 해당 서버로 전송됩니다.</p>
+      <AdminLogin remote busy={busy} submit={password=>request('deployed/login','POST',{password})}/>
+    </details>}
+  </>;
 }

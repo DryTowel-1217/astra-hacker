@@ -8,7 +8,7 @@ function setup(mode = 'multi', difficulty = 'easy') {
   const a = makePlayer('a', 'Player 1'), b = makePlayer(mode === 'single' ? 'bot' : 'b', 'Player 2');
   a.secret = '0012'; b.secret = '3456'; a.ready = b.ready = true;
   const room = { mode, difficulty, host: 'a', players: [a, b], phase: 'lobby' };
-  startGame(room, 1000); room.turn = 0;
+  startGame(room, 1000); if (mode === 'multi') room.turn = 0;
   return { room, a, b };
 }
 const attack = (room, player, name, data = {}, now = 1100) => act(room, player, { type: 'attack', attack: name, ...data }, now);
@@ -382,8 +382,10 @@ test('쉬움/보통 난이도의 방어 제한 시간이 공격 종류에 맞게
 test('튜토리얼 난이도는 공격 선택과 방어 제한 시간이 없다', () => {
   const { room, a, b } = setup('single', 'tutorial');
   assert.equal(view(room, a).attackSeconds, null);
-  assert.equal(availableAttacks(room, a).length, 8);
-  assert.equal(attack(room, a, 'spoof').ok, true);
+  assert.deepEqual(availableAttacks(room,a),[]);
+  assert.equal(view(room,a).requiresPassword,false);
+  assert.equal(view(room,a).me.secret,null);
+  tick(room,room.nextAt);
   assert.equal(room.pending.duration, null);
   assert.equal(room.pending.deadline, Infinity);
   assert.equal(view(room, b).mini.seconds, null);
@@ -397,54 +399,47 @@ test('튜토리얼 방 생성 직후 대기실 상태도 진행 정보 초기화
   assert.equal(state.tutorial, undefined);
 });
 
-test('튜토리얼 방어 7종은 중복 없이 순환하고 7종 체험 후에만 모든 힌트를 공개한다', () => {
-  const { room, a, b } = setup('single', 'tutorial');
-  assert.ok(attack(room, a, 'brute', { guess: b.secret }).error);
-  assert.equal(room.phase, 'playing');
-  const order = [];
-  for (let i = 0; i < 8; i++) {
-    assert.equal(act(room, a, { type: 'attack', attack: 'skip' }, room.nextAt + 1).ok, true);
-    tick(room, room.nextAt);
-    assert.equal(room.stage, 'defense');
-    order.push(room.pending.attack);
-    succeed(room, a, room.nextAt + 100);
-    assert.equal(view(room, a).me.hint.length, i < 6 ? 0 : 4);
-    assert.equal(view(room, a).tutorial.seen.length, Math.min(i + 1, 7));
+for (const success of [true,false]) test(`튜토리얼은 방어 6종 연속 진행 후 비밀번호만 허용 (전부 ${success?'성공':'실패'})`,()=>{
+  const {room,a,b}=setup('single','tutorial');
+  assert.equal(TUTORIAL_DEFENSES.length,6);
+  for(const id of TUTORIAL_DEFENSES){
+    assert.equal(room.turn,1);assert.equal(room.stage,'preparing');
+    assert.equal(view(room,a).me.hint,'');
+    assert.ok(attack(room,a,'brute',{guess:b.secret}).error);
+    tick(room,room.nextAt);
+    assert.equal(room.pending.attack,id);
+    assert.equal(room.pending.deadline,Infinity);
+    (success?solve:fail)(room,a,room.nextAt+100);
     transition(room);
   }
-  assert.deepEqual(order, [...TUTORIAL_DEFENSES, 'ransom']);
-  assert.equal(view(room, a).me.hint, b.secret);
-  assert.equal(view(room, a).tutorial.ready, true);
-  assert.equal(act(room, a, { type: 'attack', attack: 'brute', guess: b.secret }, room.nextAt + 1).ok, true);
-  assert.equal(room.phase, 'finished');
-  assert.equal(view(room, a).winner, 'me');
-  const elapsed = view(room, a, room.endedAt).elapsed;
-  tick(room, room.endedAt + 50000);
-  assert.equal(view(room, a, room.endedAt + 50000).elapsed, elapsed);
+  assert.equal(room.turn,0);assert.equal(room.stage,'attack');
+  assert.deepEqual(view(room,a).available,['brute']);
+  assert.equal(view(room,a).me.hint,b.secret);
+  assert.deepEqual(room.tutorial.seen,TUTORIAL_DEFENSES);
+  for(const id of ['skip','box','ransom'])assert.ok(attack(room,a,id).error);
+  assert.ok(attack(room,a,'brute',{guess:'9090'}).error);
+  assert.equal(room.turn,0);assert.equal(room.stage,'attack');
+  assert.ok(attack(room,a,'brute',{guess:b.secret}).ok);
+  assert.equal(view(room,a).winner,'me');
 });
-
-test('튜토리얼 방어 실패/방화벽 만회도 체험으로 집계하며 4자리 노출로 종료하지 않는다', () => {
-  const { room, a, b } = setup('single', 'tutorial'); a.items.firewall = 3;
-  for (let i = 0; i < 7; i++) {
-    act(room, a, { type: 'attack', attack: 'skip' }, room.nextAt + 1); tick(room, room.nextAt);
-    const p = room.pending;
-    assert.equal(fail(room, a, room.nextAt + 100).ok, true);
-    assert.equal(room.phase, 'playing');
-    transition(room);
+test('라이트는 지정한 게임과 레벨만 반복하고 아이템, 생명, 비밀번호 보상이 없다',()=>{
+  for(const game of TUTORIAL_DEFENSES) {
+    const {room,a}=setup('single','light');
+    room.practice={game,level:7};startGame(room,1000);
+    const initialCode=view(room,a).peerIp;
+    for(const play of [fail,solve]){
+      tick(room,room.nextAt);
+      const p=room.pending;
+      assert.equal(p.attack,game);assert.equal(p.level,6);
+      if(game==='spoof')assert.equal(view(room,a).peerIp,null);
+      play(room,a,room.nextAt+5);
+      tick(room,room.nextAt===Infinity?999999:room.nextAt);
+      assert.equal(room.stage,'result');
+      assert.equal(a.lives,3);assert.equal(a.hintCount,0);
+      assert.equal(Object.values(a.items).reduce((n,v)=>n+v,0),0);
+      assert.ok(act(room,a,{type:'retry'},1000000).ok);
+      if(game==='spoof'&&play===fail)assert.notEqual(view(room,a).peerIp,initialCode);
+    }
+    assert.equal(a.defenses,2);assert.equal(a.clears,1);
   }
-  assert.equal(a.clears, 0);
-  assert.equal(b.hintCount, 0);
-  assert.equal(view(room, a).me.hint, b.secret);
-  assert.equal(view(room, a).tutorial.ready, true);
-});
-
-test('튜토리얼에서 내 공격으로 봇이 실패한 것은 방어 체험으로 집계하지 않는다', () => {
-  const { room, a, b } = setup('single', 'tutorial');
-  attack(room, a, 'ransom'); fail(room, b);
-  assert.equal(view(room, a).tutorial.seen.length, 0);
-  assert.equal(view(room, a).me.hint, '');
-  transition(room); tick(room, room.nextAt); succeed(room, a, room.nextAt + 100); transition(room);
-  assert.equal(view(room, a).tutorial.seen.length, 1);
-  assert.ok(act(room, a, { type: 'attack', attack: 'brute', guess: b.secret }, room.nextAt + 1).error);
-  assert.equal(room.phase, 'playing');
 });

@@ -1,5 +1,5 @@
 import { serverNow } from './server-clock.js';
-import { rhythmElapsed } from '../shared/rhythm.js';
+import { rhythmElapsed, RHYTHM_WINDOWS } from '../shared/rhythm.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { ATTACKS, ARROWS, ARROW_SYMBOL } from '../shared/rules.js';
 import { Popup } from './Popup.jsx';
@@ -45,6 +45,7 @@ export default function MiniGame({mini,send,levelLabel}) {
     };
     window.addEventListener('keydown',keydown);return()=>window.removeEventListener('keydown',keydown);
   },[mini.id,mini.attack]);
+  const burst = mini.judgement && ['PERFECT','GOOD','SOSO'].includes(mini.judgement.grade);
   const displayedProgress=Math.max(progress,mini.progress);
   return <section className="mini-game" aria-label={`${ATTACKS[mini.attack].name} 미니게임`}>
     <div className="mini-heading"><div><span className="eyebrow">PLAY / {levelLabel || `Lv. ${mini.level+1}`}</span><h2>{ATTACKS[mini.attack].name}</h2></div>{mini.seconds!==null&&<strong className={`countdown ${mini.frozen?'buffering-aura':mini.seconds<2?'urgent':''}`}>{mini.seconds.toFixed(1)}<small>초</small></strong>}</div>
@@ -60,11 +61,14 @@ export default function MiniGame({mini,send,levelLabel}) {
     {mini.attack==='rhythm'&&<>
       <div className="rhythm-meta"><strong>{mini.rhythm.bpm} BPM</strong><span>{clock<mini.rhythm.prepareMs?'잠시 후 시작합니다…':'금빛 선에서 Space / 캐치'}</span></div>
       <div className="rhythm-gauges"><label>SUCCESS <b>{mini.hits} / {mini.rhythm.target}</b><div><i style={{width:`${mini.hits/mini.rhythm.target*100}%`}}/></div></label><label className="errors">FAIL <b>{mini.errors} / {mini.rhythm.maxErrors}</b><div><i style={{width:`${mini.errors/mini.rhythm.maxErrors*100}%`}}/></div></label></div>
-      <div className={`rhythm-track ${mini.frozen?'buffering-aura':''}`}><div className="catch-window"/><div className="catch-line"/>{clock>=mini.rhythm.prepareMs&&mini.beats.map((beat,i)=>i>=mini.progress&&<span key={i} className="rhythm-packet" style={{left:`${20+(beat-clock)/mini.rhythm.travelMs*80}%`}}>◆</span>)}</div>
+      <div className={`rhythm-track ${mini.frozen?'buffering-aura':''}`}><div className="catch-window"/><div className="catch-line"/>{clock>=mini.rhythm.prepareMs&&mini.beats.map((beat,i)=>i>=mini.progress&&<span key={i} className="rhythm-packet" style={{left:`${20+(beat-clock)/mini.rhythm.travelMs*80}%`}}>◆</span>)}
+        {burst && <div key={mini.judgement.serial} className={`note-burst ${mini.judgement.grade === 'PERFECT' ? 'perfect' : ''}`} aria-hidden="true">
+          {Array.from({length:12},(_,i)=><i key={i} style={{'--angle':`${i*30}deg`, '--reach':i%2?'42px':'60px'}}/>)}
+        </div>}
+      </div>
       <div className="rhythm-feedback" aria-live="polite">{mini.judgement&&serverNow()-mini.judgement.at<900&&<div key={mini.judgement.serial} className={`rhythm-judgement grade-${mini.judgement.grade.toLowerCase()}`}><strong>{mini.judgement.grade}</strong><small>{mini.judgement.timing}</small></div>}</div>
-      <button className="gold-button" disabled={clock<mini.rhythm.prepareMs||mini.frozen} onClick={()=>submit('hit')}>캐치 (Space)</button>
-      <p className="mini-help">PERFECT ±40ms · GOOD ±80ms · SOSO ±125ms · BAD ±170ms · OUT 그 외<br/>PERFECT / GOOD / SOSO는 성공, BAD / OUT은 실패 게이지에 반영됩니다.</p>
+      <button className="gold-button" disabled={clock<mini.rhythm.prepareMs||mini.frozen} onPointerDown={e=>{if(e.button===0)submit('hit');}} onClick={e=>{if(e.detail===0)submit('hit');}}>캐치 (Space)</button>
+      <p className="mini-help">{Object.entries(RHYTHM_WINDOWS).map(([grade,ms])=>`${grade} ±${ms}ms`).join(' · ')} · OUT 그 외<br/>PERFECT / GOOD / SOSO는 성공, BAD / OUT은 실패 게이지에 반영됩니다.</p>
     </>}
-    {mini.attack==='quiz'&&<><h3 className="quiz-question">{mini.question}</h3><div className="quiz-options">{mini.options.map((v,i)=><button key={i} onClick={()=>submit(i)}><b>{i+1}</b>{v}</button>)}</div></>}
   </section>;
 }
