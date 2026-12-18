@@ -8,12 +8,15 @@ import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
 import { DIFFICULTIES, TUTORIAL_DEFENSES, validPassword } from '../shared/rules.js';
 import { createLeaderboard, validName } from './leaderboard.js';
+import { createRhythmSettings } from './rhythm-settings.js';
+import { validOffset } from '../shared/rhythm.js';
 import { act, makePlayer, newPassword, startGame, tick, view } from './game.js';
 
 const app = express(), http = createServer(app), io = new Server(http);
 const rooms = new Map();
 const rankingFile=process.env.LEADERBOARD_FILE || fileURLToPath(new URL('../data/leaderboard.json', import.meta.url));
 const leaderboard=createLeaderboard(rankingFile);
+const rhythmSettings=createRhythmSettings(join(dirname(rankingFile),'rhythm-settings.json'));
 app.use(express.json({limit:'8kb'}));
 addAdminRoutes(app,leaderboard,adminPassword(join(dirname(rankingFile),'admin-password.txt')),()=>io.emit('leaderboardChanged'));
 function publish(room) {
@@ -52,7 +55,23 @@ io.on('connection', (socket) => {
   handle('login', (data, reply) => {
     if (!validName(data.name)) return reply({error:'아이디를 2~30자로 입력해 주세요.'});
     socket.data.playerName = data.name.trim();
-    reply({ok:true,name:socket.data.playerName,best:leaderboard.best(socket.data.playerName)});
+    reply({ok:true,name:socket.data.playerName,best:leaderboard.best(socket.data.playerName),offsetMs:rhythmSettings.get(socket.data.playerName)});
+  });
+  handle('setRhythmOffset', ({offsetMs}, reply) => {
+    const room=rooms.get(socket.data.roomCode);
+    const name=socket.data.playerName;
+    if (!name || room?.rankingName !== name || room?.practice?.game !== 'rhythm' || !validOffset(offsetMs)) {
+      return reply({error:'로그인 후 라이트 모드의 리듬 캐치에서 싱크를 조절하세요.'});
+    }
+    try {
+      rhythmSettings.set(name,offsetMs);
+    } catch {
+      return reply({error:'싱크를 저장하지 못했어요. 다시 시도해 주세요.'});
+    }
+    room.players[0].offsetMs=offsetMs;
+    if (room.pending?.attack==='rhythm') room.pending.offsetMs=offsetMs;
+    publish(room);
+    reply({ok:true});
   });
   handle('logout', (_data, reply) => { leave(socket); socket.data.playerName = null; reply({ok:true}); });
   handle('syncClock',(_data,reply)=>reply({now:Date.now()}));
@@ -68,6 +87,7 @@ io.on('connection', (socket) => {
     leave(socket);
     let code; do { code = String(randomInt(10000, 100000)); } while (rooms.has(code));
     const player = makePlayer(socket.id, 'Player 1');
+    player.offsetMs = rhythmSettings.get(socket.data.playerName);
     player.secret = mode === 'multi' ? data.secret : null; player.ready = true;
     const room = { code, host: socket.id, mode, difficulty, phase: 'lobby', players: [player], winner: null };
     room.rankingName = socket.data.playerName;
@@ -88,7 +108,10 @@ io.on('connection', (socket) => {
     const room = rooms.get(typeof data.code === 'string' ? data.code.trim() : '');
     if (!room) return reply({ error: '방 코드를 확인해 주세요.' });
     if (room.mode !== 'multi' || room.phase !== 'lobby' || room.players.length >= 2) return reply({ error: '이미 입장이 완료되었거나 시작한 방입니다.' });
-    leave(socket); room.players.push(makePlayer(socket.id, 'Player 2'));
+    leave(socket);
+    const player=makePlayer(socket.id, 'Player 2');
+    player.offsetMs=rhythmSettings.get(socket.data.playerName);
+    room.players.push(player);
     socket.data.roomCode = room.code; publish(room); reply({ ok: true });
   });
   handle('setSecret', (data, reply) => {

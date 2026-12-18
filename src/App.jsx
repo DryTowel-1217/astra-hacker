@@ -1,4 +1,5 @@
 import { syncServerClock } from './server-clock.js';
+import { unlockAudio } from './metronome.js';
 import { Login, Leaderboard, AdminLeaderboard } from './PlayerAccount.jsx';
 import React, { useState, useEffect, useRef } from 'react';
 import { io } from 'socket.io-client';
@@ -51,11 +52,13 @@ export default function App() {
     return () => { socket.off('leaderboardChanged',rankingChanged);socket.off('connect', connect); socket.off('disconnect', disconnect); socket.off('room', update); socket.off('roomClosed', closed); };
   }, []);
   function send(event, data) {
+    if (event === 'createRoom' || event === 'joinRoom') unlockAudio();
     const token = event === 'createRoom' || event === 'joinRoom' ? session.current.begin() : session.current.current();
-    setBusy(true); setMessage('');
+    const background = event === 'setRhythmOffset' || (event === 'action' && data?.value === 'hit');
+    if (!background) { setBusy(true); setMessage(''); }
     return new Promise((resolve) => socket.timeout(5000).emit(event, data, (err, result) => {
       if (!session.current.isCurrent(token)) return resolve(false);
-      setBusy(false);
+      if (!background) setBusy(false);
       if (err) setMessage('서버 응답을 받지 못했습니다. 연결을 확인해 주세요.');
       else if (result?.error) setMessage(result.error);
       resolve(!err && !result?.error);

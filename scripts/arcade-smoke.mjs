@@ -12,13 +12,29 @@ async function until(fn,timeout=15000){const end=Date.now()+timeout;while(!fn())
 try{
   await new Promise((resolve,reject)=>{s.once('connect',resolve);s.once('connect_error',reject);});
   await send('login',{name:'test_arcade_player'});
+  await assert.rejects(send('setRhythmOffset',{offsetMs:75}));
+  await send('createRoom',{mode:'single',difficulty:'light',game:'rhythm',level:1});
+  await assert.rejects(send('setRhythmOffset',{offsetMs:155}));
+  await until(()=>room.mini?.attack==='rhythm');
+  await send('setRhythmOffset',{offsetMs:105});
+  assert.equal(room.offsetMs,105);
+  const first=room.mini.startedAt+room.mini.beats[0]+105;
+  await sleep(Math.max(0,first-Date.now()));
+  await action({type:'defend',id:room.mini.id,value:'hit',at:first});
+  assert.equal(room.mini.judgement.grade,'PERFECT');
+  await send('logout');
+  assert.equal((await send('login',{name:'test_other_player'})).offsetMs,0);
+  await send('logout');
+  assert.equal((await send('login',{name:'test_arcade_player'})).offsetMs,105);
   await send('createRoom',{mode:'single',difficulty:'light',game:'ransom',level:4});
+  await assert.rejects(send('setRhythmOffset',{offsetMs:5}));
   await until(()=>room.mini?.attack==='ransom');
   assert.equal(room.mini.sequence.length,6);
   await action({type:'defend',id:room.mini.id,value:'Z'});
   await action({type:'retry'});await until(()=>room.mini?.attack==='ransom');
   assert.deepEqual(await (await fetch(url+'/api/leaderboard')).json(),[]);
   await send('createRoom',{mode:'single',difficulty:'tutorial'});
+  assert.equal(room.offsetMs,105);
   assert.equal(room.requiresPassword,false); assert.equal(room.me.secret,null);
   const seen=[];
   for(const expected of TUTORIAL_DEFENSES){
@@ -30,7 +46,7 @@ try{
     else if(mini.attack==='memory'){await until(()=>!room.mini?.showing);await defend(-1);}
     else if(mini.attack==='rhythm'){
       const origin=Date.now()-mini.beatElapsed;
-      for(const beat of mini.beats.slice(0,mini.rhythm.target)){await sleep(Math.max(0,origin+beat-Date.now()-35));await defend('hit');}
+      for(const beat of mini.beats.slice(0,mini.rhythm.target)){await sleep(Math.max(0,origin+beat+room.offsetMs-Date.now()-35));await defend('hit');}
     }else if(mini.attack==='phishing')await defend(mini.options.findIndex(v=>JSON.stringify(v)===JSON.stringify(mini.reference)));
     else await defend(mini.attack==='spoof'?peerCode:0);
     await until(()=>room.stage==='result');

@@ -41,11 +41,29 @@ test('리듬은 2초 준비, 엇박, 무제한 시간, 레벨별 BPM/실패 한�
   assert.ok(act(room,b,{type:'defend',id:p.id,value:'hit'},1500).error);assert.equal(p.errors,0);
 });
 test('리듬 판정은 다섯 단계이며 BAD/OUT만 실패 게이지에 누적한다',()=>{
-  for(const [offset,grade] of [[0,'PERFECT'],[35,'PERFECT'],[36,'GOOD'],[65,'GOOD'],[66,'SOSO'],[90,'SOSO'],[91,'BAD'],[125,'BAD'],[126,'OUT']])assert.equal(rhythmGrade(offset),grade);
+  for(const [offset,grade] of [[0,'PERFECT'],[50,'PERFECT'],[51,'GOOD'],[100,'GOOD'],[101,'SOSO'],[135,'SOSO'],[136,'BAD'],[165,'BAD'],[166,'OUT']]){
+    assert.equal(rhythmGrade(offset),grade);
+    assert.equal(rhythmGrade(-offset),grade);
+  }
   const {room,a,b}=setup();act(room,a,{type:'attack',attack:'rhythm'},1100);const p=room.pending;
   let now=p.startedAt+p.beats[0]-60;act(room,b,{type:'defend',id:p.id,value:'hit',at:now},now+100);assert.equal(p.hits,1);assert.equal(p.judgement.grade,'GOOD');assert.equal(p.judgement.timing,'FAST');
-  now=p.startedAt+p.beats[1]+110;act(room,b,{type:'defend',id:p.id,value:'hit'},now);assert.equal(p.errors,1);assert.equal(p.hits,1);assert.equal(room.stage,'defense');assert.equal(p.judgement.timing,'SLOW');
+  now=p.startedAt+p.beats[1]+145;act(room,b,{type:'defend',id:p.id,value:'hit'},now);assert.equal(p.errors,1);assert.equal(p.hits,1);assert.equal(room.stage,'defense');assert.equal(p.judgement.timing,'SLOW');
   assert.ok(act(room,b,{type:'defend',id:p.id,value:'hit',at:now-500},now).error);
+});
+test('싱크는 수신 유예와 별개로 타격, 자동 미스, 시작 판정에 일관되게 적용된다',()=>{
+  for(const offset of [-150,0,150]){
+    const {room,a,b}=setup();b.offsetMs=offset;
+    act(room,a,{type:'attack',attack:'rhythm'},1100);
+    const p=room.pending;
+    const at=p.startedAt+p.beats[0]+offset;
+    const press=time=>act(room,b,{type:'defend',id:p.id,value:'hit',at:time},time+220);
+    assert.ok(press(at-200).error);
+    assert.equal(p.errors,0);
+    assert.ok(press(at).ok);assert.equal(p.judgement.grade,'PERFECT');
+    const miss=p.startedAt+p.beats[1]+offset+165+250;
+    tick(room,miss-1);assert.equal(p.errors,0);
+    tick(room,miss+1);assert.equal(p.errors,1);
+  }
 });
 test('불빛은 2초 대기 후 켜지고 대기 중에는 입력할 수 없다',()=>{
   const {room,a,b}=setup();act(room,a,{type:'attack',attack:'memory'},1100);const p=room.pending;

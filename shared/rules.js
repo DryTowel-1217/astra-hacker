@@ -5,7 +5,7 @@ export const ATTACKS = {
   phishing: { name: '같은 그림 찾기', icon: '◇', description: '원본과 완전히 같은 팝업을 찾으세요.', seconds: 5 },
   replay: { name: '미로 탈출', icon: '↻', description: '방향키 또는 WASD로 별이 있는 출구까지 이동하세요.', seconds: 12 },
   memory: { name: '불빛 기억', icon: '✦', description: '불빛이 켜진 순서대로 칸을 누르세요.', seconds: 8 },
-  rhythm: { name: '리듬 캐치', icon: '♫', description: '패킷이 금빛 선에 닿을 때 Space 또는 캐치 버튼을 누르세요.', seconds: 8 },
+  rhythm: { name: '리듬 캐치', icon: '♫', description: '노트가 금빛 선에 닿을 때 키보드나 캐치 버튼을 누르세요.', seconds: 8 },
   brute: { name: '비밀번호 맞히기', icon: '⌁', description: '상대 비밀번호 4자리를 입력하세요. 연속 사용 가능합니다.' },
 };
 export const DIFFICULTIES = {
