@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makePlayer,startGame,act,tick,view,availableAttacks } from '../server/game.js';
-import { rhythmConfig,rhythmGrade,rhythmElapsed } from '../shared/rhythm.js';
+import { tracksForLevel, TRACKS } from '../shared/tracks.js';
+import { rhythmConfig,rhythmBeats,rhythmGrade,rhythmElapsed } from '../shared/rhythm.js';
 function setup(difficulty='hard',mode='multi'){
   const a=makePlayer('a','A'), b=makePlayer(mode==='single'?'bot':'b','B');a.secret='1234';b.secret='5678';
   const room={mode,difficulty,players:[a,b]};startGame(room,1000);room.turn=0;return {room,a,b};
@@ -22,16 +23,18 @@ test('리듬 버퍼링은 패킷 시간도 정지시키고 중첩 사용도 정�
   assert.equal(rhythmElapsed(p,4000),2200);assert.equal(rhythmElapsed(p,9000),2200);assert.equal(rhythmElapsed(p,9500),2400);
   assert.ok(act(room,b,{type:'defend',id:p.id,value:'hit'},4000).error);
 });
-test('리듬은 2초 준비, 엇박, 무제한 시간, 레벨별 BPM/실패 한계를 사용한다',()=>{
-  const lo=rhythmConfig(0),hi=rhythmConfig(8);assert.equal(lo.prepareMs,2000);assert.equal(lo.maxErrors,6);assert.equal(hi.maxErrors,1);assert.ok(hi.bpm>lo.bpm);
+test('리듬은 2초 준비, 엇박, 무제한 시간, 레벨별 선곡과 고정 목표를 사용한다',()=>{
+  const lo=rhythmConfig(0),hi=rhythmConfig(8);assert.equal(lo.prepareMs,2000);assert.equal(lo.maxErrors,10);assert.equal(hi.maxErrors,10);assert.ok(hi.bpm>lo.bpm);
   const {room,a,b}=setup();act(room,a,{type:'attack',attack:'rhythm'},1100);const p=room.pending;assert.equal(p.deadline,Infinity);
-  assert.equal(lo.bpm,158);
+  assert.equal(lo.bpm,145);
   assert.ok(new Set(p.beats.slice(1).map((b,i)=>Math.round(b-p.beats[i]))).size>=3);
   for(let level=0;level<=8;level++) {
     const game=setup();game.room.round=2*level+1;
     act(game.room,game.a,{type:'attack',attack:'rhythm'},1100);
     const m=game.room.pending;
-    assert.equal(m.rhythm.target,12+2*level);
+    assert.equal(m.rhythm.target,20);
+    assert.equal(m.rhythm.maxErrors,10);
+    assert.ok(tracksForLevel(level+1).some(song=>song.id===m.rhythm.trackId));
     for(const beat of m.beats.slice(0,m.rhythm.target)) {
       const at=m.startedAt+beat;
       assert.ok(act(game.room,game.b,{type:'defend',id:m.id,value:'hit',at},at+60).ok);
@@ -80,5 +83,37 @@ test('싱글은 내 비밀번호 대신 하트5/4/3을 쓰며 상대 비밀번�
       act(room,a,{type:'defend',id:p.id,value:'Z'},2100+i*10000);assert.equal(a.lives,lives-Math.max(0,i));assert.equal(b.hintCount,0);
     }
     assert.equal(room.phase,'finished');const elapsed=view(room,a,room.endedAt).elapsed;assert.equal(view(room,a,room.endedAt+99999).elapsed,elapsed);
+  }
+});
+test('트랙 10개는 레벨 구간에 맞고 높은 레벨에서 노트가 더 촘촘하다',()=>{
+  assert.deepEqual([1,4,7].map(n=>tracksForLevel(n).map(t=>t.id)),[[1,2,3],[4,5,6,7],[8,9,10]]);
+  for(const song of TRACKS) {
+    let last=Infinity;
+    for(let level=song.minLevel-1;level<song.minLevel+2;level++) {
+      const config=rhythmConfig(level,0,song.id), beats=rhythmBeats(config,level);
+      assert.equal(beats.length,30);
+      assert.equal(beats[0],3500);
+      assert.ok(beats.every((time,i)=>!i||time>beats[i-1]));
+      assert.ok(beats[19] < last);
+      last=beats[19];
+    }
+  }
+});
+test('리듬에 DDoS 중첩은 선곡과 BPM을 유지하고 목표와 실수 허용량만 바꾼다',()=>{
+  for (const boost of [0,1,2,9,12]) {
+    const {room,a,b}=setup();
+    a.items.ddos=boost;
+    for(let i=0;i<boost;i++)assert.ok(act(room,a,{type:'ddos'},1050).ok);
+    act(room,a,{type:'attack',attack:'rhythm'},1100);
+    const p=room.pending, {target,maxErrors,trackId}=p.rhythm;
+    assert.equal(target,20+boost*2);
+    assert.equal(maxErrors,Math.max(1,10-boost));
+    assert.ok(trackId<=3);
+    tick(room,p.startedAt+p.beats[maxErrors-1]+416);
+    assert.equal(p.errors,maxErrors);
+    assert.equal(room.stage,'defense');
+    tick(room,p.startedAt+p.beats[maxErrors]+416);
+    assert.equal(room.result.success,false);
+    assert.equal(b.incomingBoost,0);
   }
 });

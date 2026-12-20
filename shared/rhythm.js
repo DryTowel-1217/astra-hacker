@@ -1,21 +1,28 @@
+import { tracksForLevel, TRACKS } from './tracks.js';
+
 export const RHYTHM_WINDOWS = { PERFECT: 50, GOOD: 100, SOSO: 135, BAD: 165 };
 export const RHYTHM_NETWORK_GRACE = 250;
 export const SYNC_LIMIT = 150;
 export const SYNC_STEP = 5;
 export const validOffset = value => Number.isInteger(value) && Math.abs(value) <= SYNC_LIMIT && value % SYNC_STEP === 0;
-export function rhythmConfig(level) {
-  return { bpm: Math.min(180, 158 + level * 2), target: 12 + level * 2, maxErrors: Math.max(1, 6 - Math.floor(level * 5 / 8)), prepareMs: 2000, travelMs: 1500 };
+// level은 DDoS가 적용되기 전의 0부터 시작하는 기본 레벨이다.
+export function rhythmConfig(level, boost = 0, trackId) {
+  const pool = tracksForLevel(level + 1);
+  const song = trackId == null ? pool[0] : pool.find(t => t.id === trackId);
+  if (!song) throw RangeError('레벨에 맞는 트랙이 없습니다.');
+  return {
+    trackId: song.id, bpm: song.bpm, target: 20 + 2 * boost,
+    maxErrors: Math.max(1, 10 - boost), prepareMs: 2000, travelMs: 1500,
+  };
 }
-// 호랑풍류가의 158 BPM을 기준으로 만든 4마디 패턴. 한 칸은 반 박,
-// 숫자는 해당 노트를 처음 추가하는 난이도(0부터), - 는 쉼표다.
-const phrases = ['041-0206', '03710-50', '0856020-', '074308-0'];
 export function rhythmBeats(config, level) {
-  const slots = [...phrases.join('')].flatMap((note, i) => note !== '-' && Number(note) <= level ? [i] : []);
-  const halfBeat = 30000 / config.bpm;
-  // Misses may require a few more notes to reach the success target.
-  return Array.from({length: config.target + config.maxErrors - 1}, (_, i) => {
-    const offset = Math.floor(i / slots.length) * 32 + slots[i % slots.length];
-    return config.prepareMs + config.travelMs + offset * halfBeat;
+  const song = TRACKS.find(t => t.id === config.trackId);
+  const tier = level + 1 - song.minLevel;
+  const slots = [...song.pattern].flatMap((note, i) => Number(note) <= tier ? [i] : []);
+  // 허용 실수를 전부 소진해도 목표까지 칠 수 있는 노트가 남아야 한다.
+  return Array.from({length: config.target + config.maxErrors}, (_, i) => {
+    const slot = Math.floor(i / slots.length) * song.pattern.length + slots[i % slots.length];
+    return config.prepareMs + config.travelMs + slot * 30000 / config.bpm;
   });
 }
 export function rhythmGrade(delta) {

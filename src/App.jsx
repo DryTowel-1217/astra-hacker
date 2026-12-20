@@ -1,3 +1,4 @@
+import { TRACKS } from '../shared/tracks.js';
 import { syncServerClock } from './server-clock.js';
 import { unlockAudio } from './metronome.js';
 import { Login, Leaderboard, AdminLeaderboard } from './PlayerAccount.jsx';
@@ -22,6 +23,7 @@ export default function App() {
   const [panel, setPanel] = useState(null), [difficulty, setDifficulty] = useState('easy');
   const [secret, setSecret] = useState(''), [code, setCode] = useState('');
   const [message, setMessage] = useState(''), [busy, setBusy] = useState(false);
+  const [song, setSong] = useState(TRACKS[0]);
   const [game, setGame] = useState('rhythm'), [level, setLevel] = useState(1);
   const [help, setHelp] = useState(false);
   const [playerName,setPlayerName]=useState(''), [loginBusy,setLoginBusy]=useState(false), [loginError,setLoginError]=useState('');
@@ -66,7 +68,9 @@ export default function App() {
   }
   function home() { session.current.close(); setBusy(false); socket.emit('leaveRoom'); setRoom(null); setPanel(null); setSecret(''); setHelp(false); setMessage(''); }
   function open(next) { if (next === 'single' && difficulty === 'tutorial') setDifficulty('easy'); setPanel(next); setSecret(''); setCode(''); setMessage(''); }
-  async function create(mode, choice = difficulty) { if (await send('createRoom', { mode, difficulty: choice, secret, ...(choice === 'light' ? { game, level } : {}) })) { setSecret(''); setPanel(null); } }
+  const rhythm = game === 'rhythm';
+  const practiceLevel = rhythm ? song.minLevel + (level - 1) % 3 : level;
+  async function create(mode, choice = difficulty) { if (await send('createRoom', { mode, difficulty: choice, secret, ...(choice === 'light' ? { game, level:practiceLevel, ...(rhythm ? {trackId:song.id} : {}) } : {}) })) { setSecret(''); setPanel(null); } }
   const playing = room?.phase === 'playing', gameVisible = playing || room?.phase === 'finished';
   const lobbySecret = room?.phase === 'lobby' && room.requiresPassword && !room.me.secret;
   const overlay = !gameVisible && (!!panel || !!room);
@@ -102,7 +106,19 @@ export default function App() {
             <span aria-hidden="true">{ATTACKS[id].icon}</span><strong>{ATTACKS[id].name}</strong>
           </button>)}</div>
         <p className="light-description">{ATTACKS[game].description}</p>
-        <label className="practice-level">연습 레벨 <select value={level} onChange={e => setLevel(Number(e.target.value))}>{Array.from({length:9},(_,i) => <option key={i} value={i+1}>Lv. {i+1}</option>)}</select></label>
+        <div className="practice-options">
+          {rhythm && <label className="practice-level">트랙 선택
+            <select value={song.id} onChange={e => setSong(TRACKS.find(t => t.id === Number(e.target.value)))}>
+              {TRACKS.map(t => <option key={t.id} value={t.id}>track {t.id}　{t.title}　·　Lv. {t.minLevel}–{t.minLevel+2}</option>)}
+            </select>
+          </label>}
+          <label className="practice-level">연습 레벨
+            <select value={practiceLevel} onChange={e => setLevel(Number(e.target.value))}>
+              {Array.from({length:rhythm ? 3 : 9},(_,i) => i + (rhythm ? song.minLevel : 1)).map(n => <option key={n} value={n}>Lv. {n}</option>)}
+            </select>
+          </label>
+        </div>
+        {rhythm && <p className="song-byline">{song.artist}　·　{song.bpm} BPM　·　메트로놈 연습</p>}
         <div className="practice-actions"><button className="quiet-button" onClick={() => open('single')}>이전</button><button className="gold-button" disabled={disabled} onClick={() => create('single')}>연습 시작</button></div>
       </>}
       {panel === 'multi' && !room && <><p className="eyebrow">MULTIPLAYER</p><h2 id="modal-title">함께 별빛 속으로</h2><div className="multi-options"><button onClick={() => open('host-secret')}><span>✦</span><strong>방 만들기</strong><small>비밀번호를 설정하고 친구를 초대하세요.</small></button><button onClick={() => open('join')}><span>✧</span><strong>방 입장하기</strong><small>친구가 알려준 방 코드를 입력하세요.</small></button></div></>}

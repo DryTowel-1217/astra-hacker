@@ -1,3 +1,4 @@
+import { tracksForLevel } from '../shared/tracks.js';
 import { adminPassword, addAdminRoutes } from './admin.js';
 import { dirname, join } from 'node:path';
 import express from 'express';
@@ -81,7 +82,8 @@ io.on('connection', (socket) => {
     if (difficulty === 'challenge' && !socket.data.playerName) return reply({error:'챌린지 기록을 남기려면 먼저 로그인해 주세요.'});
     if (mode==='multi' && !validPassword(data.secret)) return reply({ error: '숫자 4자리 비밀번호를 설정해 주세요.' });
     if (difficulty === 'light' && (!TUTORIAL_DEFENSES.includes(data.game) ||
-        !Number.isInteger(data.level) || data.level < 1 || data.level > 9)) {
+        !Number.isInteger(data.level) || data.level < 1 || data.level > 9 ||
+        (data.game === 'rhythm' && data.trackId !== undefined && !tracksForLevel(data.level).some(t => t.id === data.trackId)))) {
       return reply({ error: '연습할 미니게임과 레벨을 선택해 주세요.' });
     }
     leave(socket);
@@ -92,7 +94,10 @@ io.on('connection', (socket) => {
     const room = { code, host: socket.id, mode, difficulty, phase: 'lobby', players: [player], winner: null };
     room.rankingName = socket.data.playerName;
     if (mode === 'single') {
-      if (difficulty === 'light') room.practice = { game: data.game, level: data.level };
+      if (difficulty === 'light') {
+        room.practice = { game: data.game, level: data.level };
+        if (data.game === 'rhythm') room.practice.trackId = data.trackId ?? tracksForLevel(data.level)[0].id;
+      }
       player.items.firewall = DIFFICULTIES[difficulty].firewalls;
       const bot = makePlayer('bot', 'AI'); bot.secret = newPassword(); bot.ready = true; bot.tutorialDone = true;
       room.players.push(bot);

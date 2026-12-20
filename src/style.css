@@ -215,3 +215,42 @@ body { font-size:18px; }
  .beat-lights i { width:7px; height:7px; }
  .metro-switch { padding:0 6px; }
 }
+
+.practice-options { display:flex; flex-wrap:wrap; gap:12px 26px; justify-content:center; align-items:center; }
+.practice-options select { max-width:min(62vw,370px); }
+.song-byline { margin:10px auto 0; font-size:14px; color:#c5d2eb; }
+.rhythm-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(240px,29%); align-items:center; gap:24px; }
+.rhythm-play { min-width:0; }
+.track-player { display:grid; text-align:left; gap:6px; border-left:1px solid #dfc58944; padding-left:18px; }
+.track-player span { font: bold 12px Georgia,serif; letter-spacing:2px; color:#edca80; }
+.track-player strong { font-size:clamp(16px,1.3vw,22px); color:#fff2c8; word-break:keep-all; }
+.track-player small { color:#afc0df; font-size:13px; }
+.track-embed iframe { display:block; border:0; width:100%; min-height:200px; }
+@media(max-width:1000px) {
+  .rhythm-layout { grid-template-columns:minmax(0,1fr); }
+  .track-player { padding:12px 0; border:0; text-align:center; }
+  .track-embed { width:min(100%,400px); margin:auto; }
+}
+.admin-page { max-width:1100px; }
+.manage-row { display:flex; gap:8px; flex-wrap:wrap; }
+.manage-row button { font-size:14px; padding:8px 14px; }
+.manage-row button[aria-pressed=true],.merge-hint strong { color:#ffde86; border-color:#edc878; }
+.audit-log { margin-block:28px; padding:18px 24px; background:#101e38e8; border:1px solid #a4b6dd55; }
+.audit-log summary { color:#ffdf98; cursor:pointer; }
+.audit-log article { padding-top:16px; margin-top:16px; border-top:1px solid #a4b6dd33; overflow-wrap:anywhere; }
+.audit-log header { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; color:#fae3b6; }
+.audit-log time { color:#afc2de; font-size:14px; }
+.audit-log p { margin:7px 0; }
+.ranking-screen { position:fixed; inset:0; z-index:100; overflow:auto; outline:0; background:radial-gradient(ellipse at 50% 0%,#273969,#0c1632 55%,#050818); }
+.ranking-screen .leaderboard-page { margin:4vh auto; max-width:min(96vw,1600px); }
+.ranking-screen h1,.ranking-screen .eyebrow { text-align:center; }
+.ranking-screen h1 { font-size:clamp(32px,4.7vw,80px); }
+.ranking-screen .podium-place { font-size:clamp(20px,2vw,34px); padding:4vh 1vw; }
+.ranking-screen .podium-place h2 { font-size:clamp(20px,2.2vw,46px); }
+.ranking-screen .podium-place strong { font-size:clamp(38px,4vw,82px); }
+.ranking-screen .place-2 { padding:5vh 1vw; }
+.ranking-screen .place-2 strong { font-size:clamp(44px,4.6vw,88px); }
+.ranking-screen .place-1 { padding:7vh 1vw; }
+.ranking-screen .place-1 h2 { font-size:clamp(24px,3vw,54px); }
+.ranking-screen .place-1 strong { font-size:clamp(52px,6vw,110px); }
+.ranking-screen td,.ranking-screen th { font-size:clamp(18px,2vw,36px); }

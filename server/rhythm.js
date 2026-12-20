@@ -1,11 +1,14 @@
+import { randomInt } from 'node:crypto';
+import { tracksForLevel } from '../shared/tracks.js';
 import { rhythmConfig, rhythmBeats, judgementTime, matchNote, RHYTHM_WINDOWS } from '../shared/rhythm.js';
-export function initRhythm(p, now, offsetMs=0) {
+export function initRhythm(p, now, offsetMs=0, trackId) {
   p.offsetMs = offsetMs;
-  const config = rhythmConfig(p.level);
+  const pool = tracksForLevel(p.baseLevel);
+  const config = rhythmConfig(p.baseLevel - 1, p.boost, trackId ?? pool[randomInt(pool.length)].id);
   Object.assign(p, { rhythm: config, hits:0, errors:0, startedAt:now, deadline:Infinity, duration:null, pauses:[], judgement:null });
-  p.beats = rhythmBeats(config, p.level);
+  p.beats = rhythmBeats(config, p.baseLevel - 1);
 }
-export function rhythmOutcome(p) { return p.hits >= p.rhythm.target ? true : p.errors >= p.rhythm.maxErrors ? false : null; }
+export function rhythmOutcome(p) { return p.hits >= p.rhythm.target ? true : p.errors > p.rhythm.maxErrors ? false : null; }
 function mark(p, grade, delta, now) {
   const success = ['PERFECT','GOOD','SOSO'].includes(grade);
   if(success) p.hits++; else p.errors++;

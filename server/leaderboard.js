@@ -1,16 +1,60 @@
 import { mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { dirname } from 'node:path';
 export function createLeaderboard(file) {
-  let records = {};
+  let records, history;
   function reload() {
-    try { records = JSON.parse(readFileSync(file, 'utf8')); } catch (error) { if (error.code !== 'ENOENT') throw error; records={}; }
+    try {
+      const data = JSON.parse(readFileSync(file, 'utf8'));
+      // Existing booths used a plain name -> score map.
+      const current = data.version === 2 && Array.isArray(data.history);
+      records = current ? data.records : data;
+      history = current ? data.history : [];
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      records = {};
+      history = [];
+    }
   }
   reload();
-  function save() { mkdirSync(dirname(file), {recursive:true}); writeFileSync(`${file}.tmp`, JSON.stringify(records,null,2)); renameSync(`${file}.tmp`,file); }
+  function save() {
+    // Commit the before-images and the changed ranking in one atomic rename.
+    mkdirSync(dirname(file), {recursive:true});
+    writeFileSync(file+'.tmp', JSON.stringify({version:2,records,history}));
+    renameSync(file+'.tmp',file);
+  }
+  const snapshot = name => ({name,...records[name]});
+  function audit(action, before, after = null) {
+    history.push({at:Date.now(),action,before,after});
+    save();
+  }
   return {
     best(name) { reload();return records[name]?.score ?? 0; },
-    remove(name) { reload();if(!Object.hasOwn(records,name))return false;delete records[name];save();return true; },
-    clear() { records={};save(); },
+    history() { reload();return history.slice().reverse(); },
+    merge(keep, remove) {
+      reload();
+      if (keep === remove || !Object.hasOwn(records,keep) || !Object.hasOwn(records,remove)) return false;
+      const a = snapshot(keep), b = snapshot(remove);
+      if (b.score > a.score || (b.score === a.score && b.updatedAt < a.updatedAt)) {
+        records[keep] = records[remove];
+      }
+      delete records[remove];
+      audit('merge', [a,b], snapshot(keep));
+      return true;
+    },
+    remove(name) {
+      reload();
+      if (!Object.hasOwn(records,name)) return false;
+      const prior = snapshot(name);
+      delete records[name];
+      audit('delete', [prior]);
+      return true;
+    },
+    clear() {
+      reload();
+      const before = Object.keys(records).map(snapshot);
+      records = {};
+      if (before.length) audit('reset', before);
+    },
     record(name, score) {
       if (!name || !Number.isInteger(score) || score < 0) return;
       reload();

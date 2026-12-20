@@ -168,7 +168,7 @@ function makePending(room, attack, route, now) {
     pending.showUntil = pending.showStart + pending.sequence.length * 650 + 400;
     pending.deadline = seconds === null ? Infinity : pending.showUntil + seconds * 1000;
   }
-  if (attack === 'rhythm') initRhythm(pending, now, defender.offsetMs);
+  if (attack === 'rhythm') initRhythm(pending, now, defender.offsetMs, room.practice?.trackId);
   room.pending = pending; room.stage = 'defense';
 }
 export function act(room, player, input, now = Date.now()) {

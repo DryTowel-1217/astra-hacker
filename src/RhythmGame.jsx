@@ -1,3 +1,4 @@
+import TrackPlayer from './TrackPlayer.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { eventTime, serverNow } from './server-clock.js';
 import { startMetronome, unlockAudio } from './metronome.js';
@@ -54,7 +55,7 @@ export default function RhythmGame({mini, send, offset, practice}) {
   const count=beat>=-6 && beat<0 ? Math.ceil(-beat/2) : 0;
 
   useEffect(()=>{
-    if(sound && !mini.frozen) return startMetronome(latest);
+    if(sound && !mini.frozen) return startMetronome(latest,true);
   },[sound,mini.frozen]);
 
   useEffect(()=>{
@@ -107,14 +108,16 @@ export default function RhythmGame({mini, send, offset, practice}) {
   const key=pending?preview.at:mini.judgement?.grade==='OUT'?mini.judgement.serial:mini.lastInputAt;
   const burst=feedback && ['PERFECT','GOOD','SOSO'].includes(feedback.grade);
   return <>
+    <div className="rhythm-layout">
+    <div className="rhythm-play">
     <div className="rhythm-meta">
       <strong>{bpm} BPM</strong>
       <div className="beat-lights" aria-hidden="true">{[0,1,2,3].map(i=><i key={i} className={beat>=-8 && (beat+8)%4===i?'lit':''}/>)}</div>
       <button className="metro-switch" aria-pressed={sound} onClick={()=>{unlockAudio();setSound(!sound);}}>♫ 메트로놈 {sound?'켜짐':'꺼짐'}</button>
     </div>
     <div className="rhythm-gauges">
-      <label>SUCCESS <b>{mini.hits} / {target}</b><div><i style={{width:mini.hits/target*100+'%'}}/></div></label>
-      <label className="errors">FAIL <b>{mini.errors} / {maxErrors}</b><div><i style={{width:mini.errors/maxErrors*100+'%'}}/></div></label>
+      <label>성공 목표 <b>{mini.hits} / {target}</b><div><i style={{width:mini.hits/target*100+'%'}}/></div></label>
+      <label className="errors">{mini.errors===maxErrors ? '다음 실수 시 실패' : '실수 / 허용 횟수'} <b>{mini.errors} / {maxErrors}</b><div><i style={{width:mini.errors/maxErrors*100+'%'}}/></div></label>
     </div>
     <div ref={track} className={'rhythm-track'+(mini.frozen?' buffering-aura':'')}>
       <div className="catch-window"/><div className="catch-line"/>
@@ -133,5 +136,8 @@ export default function RhythmGame({mini, send, offset, practice}) {
       onClick={e=>{if(e.detail===0)hit.current(e);}}>캐치 · 아무 키</button>
     <p className="mini-help">{Object.entries(RHYTHM_WINDOWS).map(([grade,ms])=>grade+' ±'+ms+'ms').join(' · ')} · OUT 그 외
       {!practice && offset!==0 && <span>　싱크 {signed(offset)}</span>}</p>
+    </div>
+    <TrackPlayer trackId={mini.rhythm.trackId}/>
+    </div>
   </>;
 }
