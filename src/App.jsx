@@ -81,7 +81,7 @@ export default function App() {
     <Sky dim={overlay || gameVisible} />
     <header className="site-header"><span className="wordmark">✦ ASTRA <span>HACKER</span></span><span className={`connection ${connected ? 'online' : ''}`}>{connected ? '● 연결됨' : '○ 연결 중'}</span></header>
     {!gameVisible && !ranking && !admin && <main className={`landing ${overlay ? 'behind' : ''}`} aria-hidden={overlay ? true : undefined} inert={overlay ? true : undefined}>
-      <p className="landing-kicker">별빛 아래 펼쳐지는 미니게임 대결</p><h1>Astra <span>Hacker</span></h1><div className="title-rule"><i />✦<i /></div><p className="landing-subtitle">상대의 비밀번호를 알아내고, 나의 비밀번호를 지켜라</p><div className="start-buttons"><button className="ornate-button" disabled={disabled} onClick={() => open('single')}>싱글 플레이</button><button className="ornate-button" disabled={disabled} onClick={() => open('multi')}>멀티 플레이</button></div><button className="tutorial-play-button" disabled={disabled} onClick={() => create('single', 'tutorial')}>튜토리얼 플레이</button><p className="landing-footer">✧ INFORMATION FESTIVAL ✧</p>
+      <p className="landing-kicker">별빛 아래 펼쳐지는 미니게임 대결</p><h1>Astra <span>Hacker</span></h1><div className="title-rule"><i />✦<i /></div><p className="landing-subtitle">상대의 비밀번호를 알아내고, 나의 비밀번호를 지켜라</p><div className="start-buttons"><button className="ornate-button" disabled={disabled} onClick={() => open('single')}>싱글 플레이</button><button className="ornate-button" disabled={disabled} onClick={() => open('multi')}>멀티 플레이</button></div><button className="tutorial-play-button" disabled={disabled} onClick={() => create('single', 'tutorial')}>튜토리얼 플레이</button>
     </main>}
     {ranking && <Leaderboard home={closeRanking}/>}
     {admin && <AdminLeaderboard home={closeRanking}/>}
@@ -109,7 +109,7 @@ export default function App() {
         <div className="practice-options">
           {rhythm && <label className="practice-level">트랙 선택
             <select value={song.id} onChange={e => setSong(TRACKS.find(t => t.id === Number(e.target.value)))}>
-              {TRACKS.map(t => <option key={t.id} value={t.id}>track {t.id}　{t.title}　·　Lv. {t.minLevel}–{t.minLevel+2}</option>)}
+              {TRACKS.map(t => <option key={t.id} value={t.id}>track {t.id} · Lv. {t.minLevel}~{t.minLevel+2}</option>)}
             </select>
           </label>}
           <label className="practice-level">연습 레벨
@@ -118,7 +118,7 @@ export default function App() {
             </select>
           </label>
         </div>
-        {rhythm && <p className="song-byline">{song.artist}　·　{song.bpm} BPM　·　메트로놈 연습</p>}
+        {rhythm && <p className="track-bpm">{song.bpm} BPM · 메트로놈 연습</p>}
         <div className="practice-actions"><button className="quiet-button" onClick={() => open('single')}>이전</button><button className="gold-button" disabled={disabled} onClick={() => create('single')}>연습 시작</button></div>
       </>}
       {panel === 'multi' && !room && <><p className="eyebrow">MULTIPLAYER</p><h2 id="modal-title">함께 별빛 속으로</h2><div className="multi-options"><button onClick={() => open('host-secret')}><span>✦</span><strong>방 만들기</strong><small>비밀번호를 설정하고 친구를 초대하세요.</small></button><button onClick={() => open('join')}><span>✧</span><strong>방 입장하기</strong><small>친구가 알려준 방 코드를 입력하세요.</small></button></div></>}

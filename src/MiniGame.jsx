@@ -17,7 +17,7 @@ export default function MiniGame({mini,send,levelLabel,offset=0,practice=false})
       const step=progressRef.current;if(step>=mini.sequence.length)return;
       if(value===mini.sequence[step]){progressRef.current++;setProgress(progressRef.current);}else active.current=false;
     }else if(mini.attack==='memory') {
-      if(mini.showing) return;
+      if(mini.showing || mini.countdown) return;
       progressRef.current++;setProgress(progressRef.current);
     } else if(mini.attack==='replay') {
       const board=mini.maze, moves={ArrowUp:[-board.size,1],ArrowRight:[1,2],ArrowDown:[board.size,4],ArrowLeft:[-1,8]}, move=moves[value];
@@ -47,7 +47,18 @@ export default function MiniGame({mini,send,levelLabel,offset=0,practice=false})
     {mini.attack==='intercept'&&<div className="mini-options routes">{mini.options.map(n=><button key={n} onClick={()=>submit(n)}>선택 {n+1}</button>)}</div>}
     {mini.attack==='phishing'&&<><Popup value={mini.reference} original/><div className="popup-grid">{mini.options.map((v,i)=><Popup key={i} value={v} index={i} onClick={()=>submit(i)}/>)}</div></>}
     {mini.attack==='replay'&&<><div className="maze-board" style={{gridTemplateColumns:`repeat(${mini.maze.size},1fr)`}}>{mini.maze.cells.map((walls,i)=><div key={i} style={{borderTopColor:walls&1?'#dfc27d':'transparent',borderRightColor:walls&2?'#dfc27d':'transparent',borderBottomColor:walls&4?'#dfc27d':'transparent',borderLeftColor:walls&8?'#dfc27d':'transparent'}}>{i===position?'●':i===mini.maze.exit?'✦':''}</div>)}</div><div className="arrow-controls">{ARROWS.map(k=><button key={k} aria-label={k} onClick={()=>submit(k)}>{ARROW_SYMBOL[k]}</button>)}</div></>}
-    {mini.attack==='memory'&&<><p className="mini-help" aria-live="polite">{mini.preparing?'잠시 후 불빛이 켜집니다…':mini.showing?'불빛을 기억하세요…':`기억한 순서대로 누르세요 · ${displayedProgress} / ${mini.sequenceLength}`}</p><div className="memory-board" style={{gridTemplateColumns:`repeat(${mini.size},1fr)`}}>{Array.from({length:mini.size**2},(_,i)=><button key={i} disabled={mini.showing} aria-label={`${i+1}번 칸`} className={mini.showing&&mini.flash===i?'lit':''} onClick={()=>submit(i)}>{i+1}</button>)}</div></>}
+    {mini.attack==='memory' && <>
+      <p className="mini-help" aria-live="polite">
+        {mini.preparing ? '잠시 후 불빛이 켜집니다…' : mini.showing ? '불빛을 기억하세요…'
+          : mini.countdown ? '숫자가 사라지면 시작하세요' : `기억한 순서대로 누르세요 · ${displayedProgress} / ${mini.sequenceLength}`}
+      </p>
+      <div className="memory-board" style={{gridTemplateColumns:`repeat(${mini.size},1fr)`}}>
+        {Array.from({length:mini.size**2},(_,i)=>
+          <button key={i} disabled={mini.showing || !!mini.countdown} aria-label={`${i+1}번 칸`}
+            className={mini.flash===i?'lit':''} onClick={()=>submit(i)}>{i+1}</button>)}
+        {!!mini.countdown && <strong className="memory-count" role="status" key={mini.countdown}>{mini.countdown}</strong>}
+      </div>
+    </>}
     {mini.attack==='rhythm'&&<RhythmGame mini={mini} send={send} offset={offset} practice={practice}/>}
   </section>;
 }

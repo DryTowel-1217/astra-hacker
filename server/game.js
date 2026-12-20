@@ -165,8 +165,9 @@ function makePending(room, attack, route, now) {
     pending.size = 3;
     pending.sequence = Array.from({length: 3 + level}, () => randomInt(pending.size * pending.size));
     pending.showStart = now + 2000;
-    pending.showUntil = pending.showStart + pending.sequence.length * 650 + 400;
-    pending.deadline = seconds === null ? Infinity : pending.showUntil + seconds * 1000;
+    pending.showUntil = pending.showStart + pending.sequence.length * 650;
+    pending.inputAt = pending.showUntil + 3000;
+    pending.deadline = seconds === null ? Infinity : pending.inputAt + seconds * 1000;
   }
   if (attack === 'rhythm') initRhythm(pending, now, defender.offsetMs, room.practice?.trackId);
   room.pending = pending; room.stage = 'defense';
@@ -193,6 +194,7 @@ export function act(room, player, input, now = Date.now()) {
     if(room.difficulty==='challenge'||player.items.buffering<1)return {error:'버퍼링 아이템이 없습니다.'};
     if(p.deadline!==Infinity&&now>=p.deadline){finishDefense(room,false,now);return {error:'이미 제한 시간이 끝났습니다.'};}
     if(p.deadline===Infinity&&p.attack!=='rhythm')return {error:'제한 시간이 없는 연습에서는 필요하지 않아요.'};
+    if(now < p.inputAt) return {error:'카운트다운 후에 사용할 수 있어요.'};
     player.items.buffering--;
     const from=Math.max(now,p.freezeUntil||0);p.freezeUntil=from+3000;
     if(p.deadline!==Infinity)p.deadline+=3000;
@@ -228,7 +230,7 @@ export function act(room, player, input, now = Date.now()) {
       moveMaze(pending.maze, data.value);
       if (pending.maze.position === pending.maze.exit) finishDefense(room, true, now);
     } else if (pending.attack === 'memory') {
-      if (now < pending.showUntil) return { error: '불빛을 먼저 기억하세요.' };
+      if (now < pending.inputAt) return { error: '카운트다운 후에 눌러 주세요.' };
       if (data.value !== pending.sequence[pending.progress]) finishDefense(room, false, now);
       else if (++pending.progress === pending.sequence.length) finishDefense(room, true, now);
     } else if (pending.attack === 'rhythm') {
@@ -334,13 +336,19 @@ export function view(room, player, now = Date.now()) {
   const pending = room.pending;
   let mini = null;
   if (pending && room.stage === 'defense') {
-    mini = { attack: pending.attack, seconds: pending.deadline === Infinity ? null : Math.max(0, (pending.deadline - Math.max(now,pending.freezeUntil||0)) / 1000), duration: pending.duration, level: pending.level, baseLevel: pending.baseLevel, boost: pending.boost, frozen:now<(pending.freezeUntil||0), freezeSeconds:Math.max(0,((pending.freezeUntil||0)-now)/1000), serverNow:now };
+    mini = { attack: pending.attack, seconds: pending.deadline === Infinity ? null : Math.max(0, (pending.deadline - Math.max(now,pending.freezeUntil||0,pending.inputAt||0)) / 1000), duration: pending.duration, level: pending.level, baseLevel: pending.baseLevel, boost: pending.boost, frozen:now<(pending.freezeUntil||0), freezeSeconds:Math.max(0,((pending.freezeUntil||0)-now)/1000), serverNow:now };
     if (index !== room.turn) {
       mini = { ...mini, id: pending.id, progress: pending.progress,
         ...(pending.options ? { options: pending.options } : {}),
         ...(pending.attack === 'ransom' ? { sequence: pending.sequence } : {}),
         ...(pending.maze ? { maze: pending.maze } : {}),
-        ...(pending.attack === 'memory' ? { size:pending.size, preparing:now<pending.showStart, showing:now<pending.showUntil, flash:now>=pending.showStart&&now<pending.showUntil&&(now-pending.showStart)%650<440?pending.sequence[Math.floor((now-pending.showStart)/650)]??null:null, sequenceLength:pending.sequence.length } : {}),
+        ...(pending.attack === 'memory' ? {
+          size:pending.size, sequenceLength:pending.sequence.length,
+          preparing:now<pending.showStart, showing:now<pending.showUntil,
+          countdown:now>=pending.showUntil && now<pending.inputAt ? Math.ceil((pending.inputAt-now)/1000) : 0,
+          flash:now>=pending.showStart && now<pending.showUntil && (now-pending.showStart)%650<440
+            ? pending.sequence[Math.floor((now-pending.showStart)/650)] : null,
+        } : {}),
         ...(pending.beats ? { beats:pending.beats, lastInputAt:pending.lastInputAt, beatElapsed:rhythmElapsed(pending,now), startedAt:pending.startedAt, rhythm:pending.rhythm, hits:pending.hits, errors:pending.errors, judgement:pending.judgement, pauses:pending.pauses } : {}),
         ...(pending.reference ? { reference: pending.reference } : {}),
       };

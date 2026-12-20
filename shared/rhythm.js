@@ -11,7 +11,7 @@ export function rhythmConfig(level, boost = 0, trackId) {
   const song = trackId == null ? pool[0] : pool.find(t => t.id === trackId);
   if (!song) throw RangeError('레벨에 맞는 트랙이 없습니다.');
   return {
-    trackId: song.id, bpm: song.bpm, target: 20 + 2 * boost,
+    trackId: song.id, bpm: song.bpm, target: 20 + Math.floor(level / 3) * 5 + 2 * boost,
     maxErrors: Math.max(1, 10 - boost), prepareMs: 2000, travelMs: 1500,
   };
 }

@@ -40,7 +40,7 @@ function RankingDisplay({rows,error,close}) {
     role="dialog" aria-modal="true" aria-label="챌린지 랭킹 전체 화면" onDoubleClick={()=>close(false)}>
     <section className="leaderboard-page">
       <p className="eyebrow">✦　ASTRA HACKER　✦</p>
-      <h1>별빛 챌린지 랭킹</h1>
+      <h1>Astra Hacker 챌린지 랭킹</h1>
       <Ranking rows={rows} error={error}/>
     </section>
   </div>,document.body);

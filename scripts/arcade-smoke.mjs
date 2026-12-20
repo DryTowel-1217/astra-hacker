@@ -20,7 +20,7 @@ try{
   await assert.rejects(send('setRhythmOffset',{offsetMs:155}));
   await until(()=>room.mini?.attack==='rhythm');
   assert.equal(room.mini.rhythm.trackId,10);
-  assert.equal(room.mini.rhythm.target,20);
+  assert.equal(room.mini.rhythm.target,30);
   assert.equal(room.mini.rhythm.maxErrors,10);
   await send('setRhythmOffset',{offsetMs:105});
   assert.equal(room.offsetMs,105);
@@ -55,7 +55,10 @@ try{
     const defend=value=>action({type:'defend',id:mini.id,value});
     if(mini.attack==='ransom')for(const letter of mini.sequence)await defend(letter);
     else if(mini.attack==='replay')for(const key of mazePath(mini.maze))await defend(key);
-    else if(mini.attack==='memory'){await until(()=>!room.mini?.showing);await defend(-1);}
+    else if(mini.attack==='memory'){await until(()=>room.mini?.countdown===3);
+      await assert.rejects(defend(0));
+      await until(()=>room.mini?.countdown===0);
+      await defend(-1);}
     else if(mini.attack==='rhythm'){
       const origin=Date.now()-mini.beatElapsed;
       for(const beat of mini.beats.slice(0,mini.rhythm.target)){await sleep(Math.max(0,origin+beat+room.offsetMs-Date.now()-35));await defend('hit');}

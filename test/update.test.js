@@ -32,7 +32,7 @@ test('리듬은 2초 준비, 엇박, 무제한 시간, 레벨별 선곡과 고�
     const game=setup();game.room.round=2*level+1;
     act(game.room,game.a,{type:'attack',attack:'rhythm'},1100);
     const m=game.room.pending;
-    assert.equal(m.rhythm.target,20);
+    assert.equal(m.rhythm.target,[20,25,30][Math.floor(level/3)]);
     assert.equal(m.rhythm.maxErrors,10);
     assert.ok(tracksForLevel(level+1).some(song=>song.id===m.rhythm.trackId));
     for(const beat of m.beats.slice(0,m.rhythm.target)) {
@@ -91,11 +91,13 @@ test('트랙 10개는 레벨 구간에 맞고 높은 레벨에서 노트가 더 
     let last=Infinity;
     for(let level=song.minLevel-1;level<song.minLevel+2;level++) {
       const config=rhythmConfig(level,0,song.id), beats=rhythmBeats(config,level);
-      assert.equal(beats.length,30);
+      assert.equal(config.target,[20,25,30][Math.floor(level/3)]);
+      assert.equal(beats.length,config.target+10);
+      assert.equal(rhythmConfig(level,3,song.id).target,config.target+6);
       assert.equal(beats[0],3500);
       assert.ok(beats.every((time,i)=>!i||time>beats[i-1]));
-      assert.ok(beats[19] < last);
-      last=beats[19];
+      assert.ok(beats[config.target-1] < last);
+      last=beats[config.target-1];
     }
   }
 });
@@ -115,5 +117,43 @@ test('리듬에 DDoS 중첩은 선곡과 BPM을 유지하고 목표와 실수 �
     tick(room,p.startedAt+p.beats[maxErrors]+416);
     assert.equal(room.result.success,false);
     assert.equal(b.incomingBoost,0);
+  }
+});
+test('불빛 표시와 3·2·1은 입력 시간을 소모하지 않고 입력과 버퍼링을 차단한다',()=>{
+  for(const difficulty of ['easy','normal','hard','tutorial']){
+    const {room,a,b}=setup(difficulty,'single');
+    room.turn=1;
+    if(difficulty==='tutorial'){
+      room.tutorial.index=2;
+      room.nextAt=1100;
+      tick(room,1100);
+    }else{
+      room.stage='attack';
+      room.attackDeadline=null;
+      assert.ok(act(room,b,{type:'attack',attack:'memory'},1100).ok);
+    }
+    const p=room.pending;
+    a.items.buffering=1;
+    const input = {type:'defend',id:p.id,value:p.sequence[0]};
+    for(const [at,count] of [[1100,0],[p.showStart,0],[p.showUntil-1,0],[p.showUntil,3],[p.showUntil+1000,2],[p.showUntil+2000,1],[p.inputAt-1,1]]) {
+      const m=view(room,a,at).mini;
+      assert.equal(m.seconds,p.duration);
+      assert.equal(m.countdown,count);
+      if (count) assert.equal(m.flash,null);
+      assert.ok(act(room,a,input,at).error);
+      assert.ok(act(room,a,{type:'buffering',id:p.id},at).error);
+      assert.equal(a.items.buffering,1);
+    }
+    assert.equal(view(room,a,p.inputAt).mini.countdown,0);
+    assert.ok(act(room,a,input,p.inputAt).ok);
+    assert.equal(p.progress,1);
+    assert.equal(view(room,a,p.inputAt+500).mini.seconds,p.duration===null?null:p.duration-.5);
+    if(p.duration!==null){
+      assert.equal(p.deadline,p.inputAt+p.duration*1000);
+      assert.ok(act(room,a,{type:'buffering',id:p.id},p.inputAt+600).ok);
+      assert.equal(view(room,a,p.inputAt+1700).mini.seconds,p.duration-.6);
+      tick(room,p.deadline);
+      assert.equal(room.result.success,false);
+    }
   }
 });
