@@ -1,5 +1,5 @@
-import { initRhythm, hitRhythm, advanceRhythm, rhythmOutcome } from './rhythm.js';
-import { rhythmElapsed, judgementTime, RHYTHM_NETWORK_GRACE, RHYTHM_WINDOWS } from '../shared/rhythm.js';
+import { initRhythm, handleRhythm } from './rhythm.js';
+import { rhythmElapsed, advanceRhythm, rhythmOutcome, RHYTHM_NETWORK_GRACE } from '../shared/rhythm.js';
 import { maze, moveMaze } from './minigames.js';
 import { randomInt, randomBytes } from 'node:crypto';
 import { ATTACKS, DIFFICULTIES, validPassword, interceptOptions, ARROWS, ITEM_NAMES, ITEM_ODDS, SINGLE_ITEM_ODDS, TUTORIAL_DEFENSES } from '../shared/rules.js';
@@ -234,12 +234,8 @@ export function act(room, player, input, now = Date.now()) {
       if (data.value !== pending.sequence[pending.progress]) finishDefense(room, false, now);
       else if (++pending.progress === pending.sequence.length) finishDefense(room, true, now);
     } else if (pending.attack === 'rhythm') {
-      if(data.value!=='hit')return {error:'캐치 버튼을 사용하세요.'};
-      const at=Number.isFinite(data.at)?data.at:now;
-      if(at<now-RHYTHM_NETWORK_GRACE||at>now+30||at<=(pending.lastInputAt??-Infinity))return {error:'지난 입력은 처리할 수 없어요.'};
-      if(pending.pauses.some(([start,end])=>at>=start&&at<end) ||
-         judgementTime(pending,at)<pending.beats[0]-RHYTHM_WINDOWS.BAD)return {error:'준비 또는 버퍼링 중이에요.'};
-      pending.lastInputAt=at;hitRhythm(pending,at,now);
+      const invalid = handleRhythm(pending,data,now);
+      if (invalid) return invalid;
       const outcome=rhythmOutcome(pending);if(outcome!==null)finishDefense(room,outcome,now);
     } else {
       if (pending.attack === 'spoof' && !pending.options.includes(data.value)) return { error: '표시된 숫자를 선택해 주세요.' };
@@ -349,7 +345,7 @@ export function view(room, player, now = Date.now()) {
           flash:now>=pending.showStart && now<pending.showUntil && (now-pending.showStart)%650<440
             ? pending.sequence[Math.floor((now-pending.showStart)/650)] : null,
         } : {}),
-        ...(pending.beats ? { beats:pending.beats, lastInputAt:pending.lastInputAt, beatElapsed:rhythmElapsed(pending,now), startedAt:pending.startedAt, rhythm:pending.rhythm, hits:pending.hits, errors:pending.errors, judgement:pending.judgement, pauses:pending.pauses } : {}),
+        ...(pending.notes ? { notes:pending.notes, lanes:pending.lanes, lastInputAt:pending.lastInputAt, beatElapsed:rhythmElapsed(pending,now), startedAt:pending.startedAt, rhythm:pending.rhythm, hits:pending.hits, errors:pending.errors, judgement:pending.judgement, pauses:pending.pauses } : {}),
         ...(pending.reference ? { reference: pending.reference } : {}),
       };
     }

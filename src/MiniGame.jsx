@@ -36,6 +36,9 @@ export default function MiniGame({mini,send,levelLabel,offset=0,practice=false})
     };
     window.addEventListener('keydown',keydown);return()=>window.removeEventListener('keydown',keydown);
   },[mini.id,mini.attack]);
+  if(mini.attack==='rhythm') return <section className="mini-game rhythm-game" aria-label="리듬 캐치 미니게임">
+    <RhythmGame {...{mini,send,offset,practice,levelLabel}}/>
+  </section>;
   const displayedProgress=Math.max(progress,mini.progress);
   return <section className="mini-game" aria-label={`${ATTACKS[mini.attack].name} 미니게임`}>
     <div className="mini-heading"><div><span className="eyebrow">PLAY / {levelLabel || `Lv. ${mini.level+1}`}</span><h2>{ATTACKS[mini.attack].name}</h2></div>{mini.seconds!==null&&<strong className={`countdown ${mini.frozen?'buffering-aura':mini.seconds<2?'urgent':''}`}>{mini.seconds.toFixed(1)}<small>초</small></strong>}</div>
@@ -59,6 +62,5 @@ export default function MiniGame({mini,send,levelLabel,offset=0,practice=false})
         {!!mini.countdown && <strong className="memory-count" role="status" key={mini.countdown}>{mini.countdown}</strong>}
       </div>
     </>}
-    {mini.attack==='rhythm'&&<RhythmGame mini={mini} send={send} offset={offset} practice={practice}/>}
   </section>;
 }

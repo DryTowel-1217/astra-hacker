@@ -1,4 +1,5 @@
-import { tracksForLevel } from '../shared/tracks.js';
+import { existsSync } from 'node:fs';
+import { tracksForLevel, TRACKS } from '../shared/tracks.js';
 import { adminPassword, addAdminRoutes } from './admin.js';
 import { dirname, join } from 'node:path';
 import express from 'express';
@@ -157,6 +158,18 @@ io.on('connection', (socket) => {
     reply(result);
   });
   socket.on('leaveRoom', () => leave(socket)); socket.on('disconnect', () => leave(socket));
+});
+// Prefer a clip cut to the first note. Uncut files have an explicit suffix
+// so their duration never has to be guessed. No third-party video requests.
+const audioDir = fileURLToPath(new URL(process.argv.includes('--production') ? '../dist/tracks/' : '../public/tracks/',import.meta.url));
+app.get('/api/rhythm/audio/:id',(req,res)=>{
+  const track = TRACKS.find(t=>String(t.id)===req.params.id);
+  if(!track) return res.sendStatus(404);
+  const clip = join(audioDir,'track-'+track.id+'.mp3');
+  if(existsSync(clip)) return res.sendFile(clip);
+  const full = join(audioDir,'track-'+track.id+'-full.mp3');
+  if(existsSync(full)) return res.set('X-Cue-Ms',String(track.cueMs)).sendFile(full);
+  res.status(204).end();
 });
 app.get('/api/health', (_req, res) => res.json({ ok: true, game: 'Astra Hacker' }));
 app.get('/api/leaderboard', (_req,res)=>res.set('Cache-Control','no-store').json(leaderboard.list()));

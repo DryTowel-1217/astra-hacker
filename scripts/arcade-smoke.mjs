@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { io } from 'socket.io-client';
-import { mazePath } from '../test/helpers.js';
+import { mazePath, chartInputs } from '../test/helpers.js';
 import { TUTORIAL_DEFENSES } from '../shared/rules.js';
 const url=process.env.TEST_URL || 'http://localhost:3000';
 const s=io(url,{transports:['websocket'],reconnection:false});let room,peerCode;
@@ -24,16 +24,16 @@ try{
   assert.equal(room.mini.rhythm.maxErrors,10);
   await send('setRhythmOffset',{offsetMs:105});
   assert.equal(room.offsetMs,105);
-  const first=room.mini.startedAt+room.mini.beats[0]+105;
+  const first=room.mini.startedAt+room.mini.notes[0].at+105;
   await sleep(Math.max(0,first-Date.now()));
-  await action({type:'defend',id:room.mini.id,value:'hit',at:first});
+  await action({type:'defend',id:room.mini.id,value:'hit',lane:room.mini.notes[0].lane,at:first});
   assert.equal(room.mini.judgement.grade,'PERFECT');
-  const beats=room.mini.beats;
+  const notes=room.mini.notes;
   await until(()=>room.stage==='result');
   await action({type:'retry'});
   await until(()=>room.mini?.attack==='rhythm');
   assert.equal(room.mini.rhythm.trackId,10);
-  assert.deepEqual(room.mini.beats,beats);
+  assert.deepEqual(room.mini.notes,notes);
   await send('logout');
   assert.equal((await send('login',{name:'test_other_player'})).offsetMs,0);
   await send('logout');
@@ -61,7 +61,13 @@ try{
       await defend(-1);}
     else if(mini.attack==='rhythm'){
       const origin=Date.now()-mini.beatElapsed;
-      for(const beat of mini.beats.slice(0,mini.rhythm.target)){await sleep(Math.max(0,origin+beat+room.offsetMs-Date.now()-35));await defend('hit');}
+      for(const event of chartInputs(mini)){
+        if(room.stage==='result')break;
+        const due=origin+event.at+room.offsetMs;
+        await sleep(Math.max(0,due-Date.now()-20));
+        if(room.stage==='result')break;
+        await action({type:'defend',id:mini.id,...event,at:Date.now()});
+      }
     }else if(mini.attack==='phishing')await defend(mini.options.findIndex(v=>JSON.stringify(v)===JSON.stringify(mini.reference)));
     else await defend(mini.attack==='spoof'?peerCode:0);
     await until(()=>room.stage==='result');

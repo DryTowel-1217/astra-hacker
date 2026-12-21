@@ -69,7 +69,10 @@ try {
     act(room,a,{type:'attack',attack},1100);
     const miniHtml=renderToStaticMarkup(React.createElement(GameBoard,{room:view(room,b,1200),send:()=>{},home:()=>{}}));
     assert.ok(miniHtml.includes('미니게임'));assert.ok(miniHtml.includes('버퍼링'));
-    if(attack==='rhythm'){assert.ok(miniHtml.includes('성공 목표'));assert.ok(miniHtml.includes('실수 / 허용 횟수'));assert.ok(miniHtml.includes('PERFECT'));}
+    if(attack==='rhythm'){assert.ok(miniHtml.includes('성공 목표'));assert.ok(miniHtml.includes('실수 / 허용 횟수'));assert.ok(miniHtml.includes('PERFECT'));
+      assert.ok(miniHtml.includes('F 레인') && miniHtml.includes('J 레인'));
+      assert.ok(miniHtml.includes('rhythm-bar long'));
+      assert.doesNotMatch(miniHtml,/<iframe|<video|아무 키/);}
     if(attack==='ransom'){assert.equal(miniHtml.includes('draggable'),false);assert.ok(miniHtml.includes('다음 알파벳'));}
   }
   console.log('PASS: 공격 화면, 노출도, 타이머, 상자, 튜토리얼, 스푸핑 IP 숨김, 승리/패배 화면 렌더링');

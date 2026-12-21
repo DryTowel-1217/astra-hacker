@@ -2,7 +2,7 @@ import TrackPlayer from './TrackPlayer.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { eventTime, serverNow } from './server-clock.js';
 import { startMetronome, unlockAudio } from './metronome.js';
-import { matchNote, rhythmElapsed, RHYTHM_WINDOWS, SYNC_LIMIT, SYNC_STEP } from '../shared/rhythm.js';
+import { LANES, applyRhythmInput, rhythmElapsed, RHYTHM_WINDOWS, SYNC_LIMIT, SYNC_STEP } from '../shared/rhythm.js';
 
 const signed = ms => (ms>0?'+':'') + ms + ' ms';
 function syncDirection(e) {
@@ -42,102 +42,148 @@ export function RhythmSync({offset, change}) {
   </section>;
 }
 
-export default function RhythmGame({mini, send, offset, practice}) {
-  const latest=useRef(mini), track=useRef(null), hit=useRef(null);
-  const progress=useRef(0);
+function previewInputs(mini,inputs,offset) {
+  if(!inputs.length) return mini;
+  const lanes={F:{...mini.lanes.F}, J:{...mini.lanes.J}};
+  const copy={...mini,lanes,offsetMs:offset};
+  for(const event of inputs){
+    if(event.at > (mini.lastInputAt ?? -Infinity)) applyRhythmInput(copy,event,event.at);
+  }
+  return copy;
+}
+
+export default function RhythmGame({mini, send, offset, practice, levelLabel}) {
+  const latest=useRef(mini), track=useRef(null), press=useRef(null);
+  const held=useRef(new Map()), lastStamp=useRef(0);
+  const [inputs,setInputs]=useState([]);
   const [sound,setSound]=useState(true);
-  const [beat,setBeat]=useState(-9);
-  const [preview,setPreview]=useState(null);
+  const [backing,setBacking]=useState(false);
+  const [beat,setBeat]=useState(-20);
   latest.current=mini;
-  progress.current=Math.max(progress.current,mini.progress);
   const {bpm,target,maxErrors,travelMs}=mini.rhythm;
   const period=60000/bpm;
   const count=beat>=-6 && beat<0 ? Math.ceil(-beat/2) : 0;
+  const preview=previewInputs(mini,inputs,offset);
+  const feedback=preview.judgement;
+  const burst=feedback && !['BAD','OUT'].includes(feedback.grade);
 
   useEffect(()=>{
-    if(sound && !mini.frozen) return startMetronome(latest,true);
-  },[sound,mini.frozen]);
+    if(!mini.frozen) return startMetronome(latest,sound,!backing);
+  },[sound,mini.frozen,backing]);
 
   useEffect(()=>{
-    let frame, previous=-9;
-    const draw=()=>{
+    const surface=track.current;
+    if(surface.getBoundingClientRect().bottom>window.innerHeight) surface.scrollIntoView({block:'nearest'});
+    let frame, previous;
+    function draw(){
       const m=latest.current, now=rhythmElapsed(m,serverNow());
-      const current=Math.floor((now-m.beats[0])/period);
+      const phase=(now-m.notes[0].at)/period;
+      const current=Math.floor(phase);
       if(current!==previous) {previous=current;setBeat(current);}
-      const width=track.current.clientWidth;
-      for(const note of track.current.querySelectorAll('.rhythm-packet')) {
-        const distance=(m.beats[note.dataset.index]-now)/travelMs;
-        note.style.visibility=distance>1.05 || distance<-.3 ? 'hidden' : 'visible';
-        note.style.transform='translate(-50%, -50%) translateX('+(distance*width*.8)+'px)';
+      const height=surface.clientHeight;
+      const speed=height/travelMs;
+      surface.style.setProperty('--grid-offset', ((phase%1+1)%1)*period*speed+'px');
+      for(const bar of surface.querySelectorAll('[data-note]')) {
+        const note=m.notes[bar.dataset.note];
+        const head=(now-note.at)*speed;
+        const tail=head-note.duration*speed;
+        const holding=bar.classList.contains('holding');
+        // The leading edge sticks to the judgement line while the tail falls.
+        const y=holding ? Math.min(0,head) : head;
+        const visible=head>=-height-12 && (holding ? tail<=0 : head<40);
+        bar.style.visibility=visible?'visible':'hidden';
+        if(!visible) continue;
+        bar.style.height=(y-tail+12)+'px';
+        bar.style.transform='translate3d(0,'+y+'px,0)';
       }
       frame=requestAnimationFrame(draw);
-    };
+    }
     draw();
     return ()=>cancelAnimationFrame(frame);
   },[period,travelMs]);
 
-  hit.current=e=>{
-    const at=eventTime(e);
-    const elapsed=rhythmElapsed(mini,at)-offset;
-    if(mini.frozen || elapsed<mini.beats[0]-RHYTHM_WINDOWS.BAD || progress.current>=mini.beats.length)return;
-    const match=matchNote(mini.beats,progress.current,elapsed);
-    progress.current=match.next;
-    const timing=match.grade==='OUT'||Math.abs(match.delta)<1?'':match.delta<0?'FAST':'SLOW';
-    setPreview({at, grade:match.grade, timing, progress:match.next});
-    send({type:'defend',id:mini.id,value:'hit',at}).then(ok=>{
-      if(!ok) {
-        progress.current=latest.current.progress;
-        setPreview(prev=>prev?.at===at ? null : prev);
-      }
-    });
+  press.current=(lane,source,down,e)=>{
+    const keys=held.current;
+    if(down ? keys.has(lane) : keys.get(lane)!==source)return;
+    const at=Math.max(lastStamp.current+0.001,eventTime(e));
+    if(down && (mini.frozen || rhythmElapsed(mini,at)-offset<mini.notes[0].at-RHYTHM_WINDOWS.BAD))return;
+    lastStamp.current=at;
+    if(down) keys.set(lane,source);
+    else keys.delete(lane);
+    const input={type:'defend',id:mini.id,value:down?'hit':'release',lane,at};
+    setInputs(list=>[...list,input]);
+    send(input).then(()=>setInputs(list=>list.filter(item=>item!==input)));
   };
   useEffect(()=>{
-    function keydown(e) {
-      if(shortcut(e) || (practice && syncDirection(e)))return;
+    function keyboard(e){
+      const lane=e.code==='KeyF'?'F':e.code==='KeyJ'?'J':null;
+      if(!lane || (e.type==='keydown' && shortcut(e)))return;
       e.preventDefault();
-      if(!e.repeat)hit.current(e);
+      if(!e.repeat) press.current(lane,'key',e.type==='keydown',e);
     }
-    window.addEventListener('keydown',keydown);
-    return ()=>window.removeEventListener('keydown',keydown);
-  },[practice]);
+    function releaseAll(e){
+      for(const [lane,source] of held.current) press.current(lane,source,false,e);
+    }
+    window.addEventListener('keydown',keyboard);
+    window.addEventListener('keyup',keyboard);
+    window.addEventListener('blur',releaseAll);
+    return ()=>{
+      window.removeEventListener('keydown',keyboard);
+      window.removeEventListener('keyup',keyboard);
+      window.removeEventListener('blur',releaseAll);
+    };
+  },[]);
 
-  // Echo the input before the round trip. Only the server can update scores.
-  const pending=preview && preview.at>(mini.lastInputAt??-Infinity);
-  const feedback=pending?preview:mini.judgement;
-  const visibleFrom=pending?Math.max(mini.progress,preview.progress):mini.progress;
-  const key=pending?preview.at:mini.judgement?.grade==='OUT'?mini.judgement.serial:mini.lastInputAt;
-  const burst=feedback && ['PERFECT','GOOD','SOSO'].includes(feedback.grade);
-  return <>
-    <div className="rhythm-layout">
-    <div className="rhythm-play">
-    <div className="rhythm-meta">
-      <strong>{bpm} BPM</strong>
-      <div className="beat-lights" aria-hidden="true">{[0,1,2,3].map(i=><i key={i} className={beat>=-8 && (beat+8)%4===i?'lit':''}/>)}</div>
+  return <div className="rhythm-layout">
+    <div className="rhythm-info">
+      <div className="mini-heading"><div><span className="eyebrow">PLAY / {levelLabel || 'Lv. '+(mini.level+1)}</span><h2>리듬 캐치</h2></div></div>
+      <p className="rhythm-guide">금빛 선에 맞춰 <b>F</b> 또는 <b>J</b>를 누르세요.<br/>긴 막대는 끝까지 꾹 누르세요.</p>
+      <div className="rhythm-gauges">
+        <label>성공 목표 <b>{mini.hits} / {target}</b><div><i style={{width:mini.hits/target*100+'%'}}/></div></label>
+        <label className="errors">{mini.errors===maxErrors ? '다음 실수 시 실패' : '실수 / 허용 횟수'} <b>{mini.errors} / {maxErrors}</b><div><i style={{width:mini.errors/maxErrors*100+'%'}}/></div></label>
+      </div>
+      <div className="rhythm-feedback" aria-live="polite">
+        {mini.frozen ? <strong className="buffering-active">버퍼링 · {mini.freezeSeconds.toFixed(1)}초</strong> :
+          feedback && serverNow()-feedback.at<900 ?
+            <div key={feedback.serial} className={'rhythm-judgement grade-'+feedback.grade.toLowerCase()}><strong>{feedback.grade}</strong><small>{feedback.timing}</small></div> :
+            <span className="beat-lights" aria-hidden="true">{[0,1,2,3].map(i=><i key={i} className={(beat+20)%4===i?'lit':''}/>)}</span>}
+      </div>
       <button className="metro-switch" aria-pressed={sound} onClick={()=>{unlockAudio();setSound(!sound);}}>♫ 메트로놈 {sound?'켜짐':'꺼짐'}</button>
+      {!practice && offset!==0 && <small>　싱크 {signed(offset)}</small>}
     </div>
-    <div className="rhythm-gauges">
-      <label>성공 목표 <b>{mini.hits} / {target}</b><div><i style={{width:mini.hits/target*100+'%'}}/></div></label>
-      <label className="errors">{mini.errors===maxErrors ? '다음 실수 시 실패' : '실수 / 허용 횟수'} <b>{mini.errors} / {maxErrors}</b><div><i style={{width:mini.errors/maxErrors*100+'%'}}/></div></label>
+    <div className={'rhythm-stage'+(mini.frozen?' buffering-aura':'')}>
+      <div ref={track} className="rhythm-track" style={{'--grid-size':100*period/travelMs+'%'}}>
+        {LANES.map(lane=>{
+          const {next,hold,down}=preview.lanes[lane];
+          return <div key={lane} className={'note-lane lane-'+lane+(down?' pressed':'')} data-lane={lane}>
+            {mini.notes.map((note,i)=>note.lane===lane && (i>=next || hold?.index===i) &&
+              <span key={i} data-note={i} className={'rhythm-bar'+(note.duration?' long':'')+(hold?.index===i?' holding':'')}/>)}
+            {burst && feedback.lane===lane && <div key={feedback.serial} className={'note-burst'+(feedback.grade==='PERFECT'?' perfect':'')} aria-hidden="true">
+              {Array.from({length:12},(_,i)=><i key={i} style={{'--angle':i*30+'deg','--reach':i%2?'34px':'48px'}}/>)}
+            </div>}
+          </div>;
+        })}
+        {beat<0 && <strong key={count} className="rhythm-count">{count || '준비'}</strong>}
+      </div>
+      <div className="catch-line"/>
+      <div className="lane-keys">
+        {LANES.map(lane=><button key={lane} className={'lane-'+lane} aria-label={lane+' 레인'} aria-pressed={preview.lanes[lane].down}
+          onPointerDown={e=>{
+            if(e.button!==0)return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            press.current(lane,e.pointerId,true,e);
+          }}
+          onPointerUp={e=>press.current(lane,e.pointerId,false,e)}
+          onLostPointerCapture={e=>press.current(lane,e.pointerId,false,e)}
+          onContextMenu={e=>e.preventDefault()}>{lane}</button>)}
+      </div>
     </div>
-    <div ref={track} className={'rhythm-track'+(mini.frozen?' buffering-aura':'')}>
-      <div className="catch-window"/><div className="catch-line"/>
-      {mini.beats.map((_,i)=>i>=visibleFrom && <span key={i} data-index={i} className="rhythm-packet">◆</span>)}
-      {burst && <div key={key} className={'note-burst'+(feedback.grade==='PERFECT'?' perfect':'')} aria-hidden="true">
-        {Array.from({length:12},(_,i)=><i key={i} style={{'--angle':i*30+'deg','--reach':i%2?'42px':'60px'}}/>)}
-      </div>}
+    <div className="rhythm-details">
+      <TrackPlayer latest={latest} trackId={mini.rhythm.trackId} setBacking={setBacking}/>
+      <div className="grade-guide">
+        {Object.entries(RHYTHM_WINDOWS).map(([grade,ms])=><div key={grade} className={'grade-'+grade.toLowerCase()}><b>{grade}</b><span>±{ms} ms</span></div>)}
+        <div className="grade-out"><b>OUT</b><span>범위 밖</span></div>
+      </div>
     </div>
-    <div className="rhythm-feedback" aria-live="polite">
-      {feedback && serverNow()-feedback.at<900 ?
-        <div key={key} className={'rhythm-judgement grade-'+feedback.grade.toLowerCase()}><strong>{feedback.grade}</strong><small>{feedback.timing}</small></div> :
-        beat<0 && <strong key={count} className="rhythm-count">{count || '준비'}</strong>}
-    </div>
-    <button className="gold-button catch-button" disabled={mini.frozen}
-      onPointerDown={e=>{if(e.button===0)hit.current(e);}}
-      onClick={e=>{if(e.detail===0)hit.current(e);}}>캐치 · 아무 키</button>
-    <p className="mini-help">{Object.entries(RHYTHM_WINDOWS).map(([grade,ms])=>grade+' ±'+ms+'ms').join(' · ')} · OUT 그 외
-      {!practice && offset!==0 && <span>　싱크 {signed(offset)}</span>}</p>
-    </div>
-    <TrackPlayer trackId={mini.rhythm.trackId}/>
-    </div>
-  </>;
+  </div>;
 }

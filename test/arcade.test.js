@@ -28,7 +28,7 @@ test('기억력은 3×3·3개로 시작, 판 고정, 표시 중 입력 차단',(
 });
 test('리듬은 서버 수신 시각으로 판정하고 놓친 패킷은 자동 실패한다',()=>{
   const {room,a,b}=setup();launch(room,b,'rhythm');solve(room,a);assert.equal(room.result.success,true);
-  const other=setup('hard');launch(other.room,other.b,'rhythm');tick(other.room,other.room.pending.startedAt+other.room.pending.beats[other.room.pending.rhythm.maxErrors]+1000);assert.equal(other.room.result.success,false);
+  const other=setup('hard');launch(other.room,other.b,'rhythm');tick(other.room,other.room.pending.startedAt+other.room.pending.notes[other.room.pending.rhythm.maxErrors].at+1000);assert.equal(other.room.result.success,false);
 });
 test('멀티에서 퀴즈는 선택 불가, DDoS 두 개는 불빛만 두 개 늘린다',()=>{
   const {room,a,b}=setup('normal','multi');room.round=9;
