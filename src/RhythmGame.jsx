@@ -1,15 +1,11 @@
 import TrackPlayer from './TrackPlayer.jsx';
 import React, { useEffect, useRef, useState } from 'react';
+import { DEFAULT_SPEED, MIN_SPEED, MAX_SPEED, stepSpeed, speedDirection, scrollDuration } from './note-speed.js';
 import { eventTime, serverNow } from './server-clock.js';
 import { startMetronome, unlockAudio } from './metronome.js';
 import { LANES, applyRhythmInput, rhythmElapsed, RHYTHM_WINDOWS, SYNC_LIMIT, SYNC_STEP } from '../shared/rhythm.js';
 
 const signed = ms => (ms>0?'+':'') + ms + ' ms';
-function syncDirection(e) {
-  if (['Equal','NumpadAdd'].includes(e.code) || e.key === '+') return 1;
-  if (['Minus','NumpadSubtract'].includes(e.code) || e.key === '-') return -1;
-  return 0;
-}
 function shortcut(e) {
   return e.ctrlKey || e.metaKey || e.altKey || e.target.isContentEditable ||
     /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) ||
@@ -17,28 +13,39 @@ function shortcut(e) {
     /^F\d+$/.test(e.key);
 }
 
-export function RhythmSync({offset, change}) {
-  const adjust = useRef();
-  adjust.current = direction => change(Math.min(SYNC_LIMIT, Math.max(-SYNC_LIMIT, offset + direction*SYNC_STEP)));
+export function RhythmSpeed({tenths,setTenths}) {
   useEffect(()=>{
     function keydown(e) {
-      const dir=syncDirection(e);
+      const dir=speedDirection(e);
       if (!dir || shortcut(e)) return;
       e.preventDefault();
-      if (!e.repeat) adjust.current(dir);
+      if (!e.repeat) setTenths(value=>stepSpeed(value,dir));
     }
     window.addEventListener('keydown',keydown);
     return ()=>window.removeEventListener('keydown',keydown);
-  },[]);
+  },[setTenths]);
+  return <section className="speed-panel" aria-label="노트 배속 설정">
+    <div className="speed-heading"><strong>노트 배속</strong><small>+ / − 키로 0.1씩</small></div>
+    <div className="sync-controls">
+      <button aria-label="배속 0.1 줄이기" disabled={tenths<=MIN_SPEED} onClick={()=>setTenths(value=>stepSpeed(value,-1))}>−</button>
+      <output aria-label="노트 배속">{(tenths/10).toFixed(1)}×</output>
+      <button aria-label="배속 0.1 늘리기" disabled={tenths>=MAX_SPEED} onClick={()=>setTenths(value=>stepSpeed(value,1))}>+</button>
+      <button aria-label="배속 초기화" onClick={()=>setTenths(DEFAULT_SPEED)} disabled={tenths===DEFAULT_SPEED}>초기화</button>
+    </div>
+  </section>;
+}
+
+export function RhythmSync({offset, change}) {
+  const adjust = direction => change(Math.min(SYNC_LIMIT, Math.max(-SYNC_LIMIT, offset + direction*SYNC_STEP)));
   return <section className="sync-panel" aria-label="판정 싱크 설정">
     <div><strong>판정 싱크</strong><span>FAST가 많으면 −　·　SLOW가 많으면 +</span></div>
     <div className="sync-controls">
-      <button aria-label="싱크 5ms 줄이기" disabled={offset<=-SYNC_LIMIT} onClick={()=>adjust.current(-1)}>−</button>
+      <button aria-label="싱크 5ms 줄이기" disabled={offset<=-SYNC_LIMIT} onClick={()=>adjust(-1)}>−</button>
       <output>{signed(offset)}</output>
-      <button aria-label="싱크 5ms 늘리기" disabled={offset>=SYNC_LIMIT} onClick={()=>adjust.current(1)}>+</button>
+      <button aria-label="싱크 5ms 늘리기" disabled={offset>=SYNC_LIMIT} onClick={()=>adjust(1)}>+</button>
       <button onClick={()=>change(0)} disabled={offset===0}>초기화</button>
     </div>
-    <small>± 키로 5ms씩 조절 · 아이디에 자동 저장</small>
+    <small>화면 버튼으로 5ms씩 조절 · 아이디에 자동 저장</small>
   </section>;
 }
 
@@ -52,7 +59,7 @@ function previewInputs(mini,inputs,offset) {
   return copy;
 }
 
-export default function RhythmGame({mini, send, offset, practice, levelLabel}) {
+export default function RhythmGame({mini, send, offset, practice, levelLabel, noteSpeed}) {
   const latest=useRef(mini), track=useRef(null), press=useRef(null);
   const held=useRef(new Map()), lastStamp=useRef(0);
   const [inputs,setInputs]=useState([]);
@@ -62,6 +69,7 @@ export default function RhythmGame({mini, send, offset, practice, levelLabel}) {
   latest.current=mini;
   const {bpm,target,maxErrors,travelMs}=mini.rhythm;
   const period=60000/bpm;
+  const scrollMs=scrollDuration(travelMs,noteSpeed.tenths);
   const count=beat>=-6 && beat<0 ? Math.ceil(-beat/2) : 0;
   const preview=previewInputs(mini,inputs,offset);
   const feedback=preview.judgement;
@@ -74,6 +82,10 @@ export default function RhythmGame({mini, send, offset, practice, levelLabel}) {
   useEffect(()=>{
     const surface=track.current;
     if(surface.getBoundingClientRect().bottom>window.innerHeight) surface.scrollIntoView({block:'nearest'});
+  },[]);
+
+  useEffect(()=>{
+    const surface=track.current;
     let frame, previous;
     function draw(){
       const m=latest.current, now=rhythmElapsed(m,serverNow());
@@ -81,7 +93,7 @@ export default function RhythmGame({mini, send, offset, practice, levelLabel}) {
       const current=Math.floor(phase);
       if(current!==previous) {previous=current;setBeat(current);}
       const height=surface.clientHeight;
-      const speed=height/travelMs;
+      const speed=height/scrollMs;
       surface.style.setProperty('--grid-offset', ((phase%1+1)%1)*period*speed+'px');
       for(const bar of surface.querySelectorAll('[data-note]')) {
         const note=m.notes[bar.dataset.note];
@@ -100,7 +112,7 @@ export default function RhythmGame({mini, send, offset, practice, levelLabel}) {
     }
     draw();
     return ()=>cancelAnimationFrame(frame);
-  },[period,travelMs]);
+  },[period,scrollMs]);
 
   press.current=(lane,source,down,e)=>{
     const keys=held.current;
@@ -152,7 +164,7 @@ export default function RhythmGame({mini, send, offset, practice, levelLabel}) {
       {!practice && offset!==0 && <small>　싱크 {signed(offset)}</small>}
     </div>
     <div className={'rhythm-stage'+(mini.frozen?' buffering-aura':'')}>
-      <div ref={track} className="rhythm-track" style={{'--grid-size':100*period/travelMs+'%'}}>
+      <div ref={track} className="rhythm-track" style={{'--grid-size':100*period/scrollMs+'%'}}>
         {LANES.map(lane=>{
           const {next,hold,down}=preview.lanes[lane];
           return <div key={lane} className={'note-lane lane-'+lane+(down?' pressed':'')} data-lane={lane}>
@@ -179,6 +191,7 @@ export default function RhythmGame({mini, send, offset, practice, levelLabel}) {
       </div>
     </div>
     <div className="rhythm-details">
+      <RhythmSpeed {...noteSpeed}/>
       <TrackPlayer latest={latest} trackId={mini.rhythm.trackId} setBacking={setBacking}/>
       <div className="grade-guide">
         {Object.entries(RHYTHM_WINDOWS).map(([grade,ms])=><div key={grade} className={'grade-'+grade.toLowerCase()}><b>{grade}</b><span>±{ms} ms</span></div>)}

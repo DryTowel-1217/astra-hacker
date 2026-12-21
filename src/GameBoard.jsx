@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { ATTACKS, DIFFICULTIES, ITEM_NAMES, TUTORIAL_DEFENSES } from '../shared/rules.js';
 import MiniGame from './MiniGame.jsx';
-import { RhythmSync } from './RhythmGame.jsx';
+import { RhythmSync, RhythmSpeed } from './RhythmGame.jsx';
+import { readSpeed, saveSpeed } from './note-speed.js';
 import Inventory from './Inventory.jsx';
 
 export const formatTime = (seconds) => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
@@ -18,10 +19,15 @@ export function ResultScreen({ room, home }) {
   </main>;
 }
 
-export default function GameBoard({ room, send, busy, disabled, home, chooseGame }) {
+export default function GameBoard({ room, playerName, send, busy, disabled, home, chooseGame }) {
   const [selected, setSelected] = useState(room.mode === 'single' ? 'brute' : 'ransom');
   const [route, setRoute] = useState(0), [guess, setGuess] = useState(''), [showSecret, setShowSecret] = useState(true);
   const action = (data) => send('action', data);
+  const [tenths,setTenths]=useState(()=>readSpeed(playerName));
+  const noteSpeed={tenths,setTenths};
+  useEffect(()=>{
+    if(playerName) saveSpeed(playerName,tenths);
+  },[playerName,tenths]);
   const [sync,setSync]=useState(room.offsetMs ?? 0);
   const saveVersion=React.useRef(0);
   async function changeSync(offsetMs) {
@@ -48,8 +54,11 @@ export default function GameBoard({ room, send, busy, disabled, home, chooseGame
       <div className="game-topline"><div><p className="eyebrow">LIGHT / 라이트</p><h1>{game.name} 연습</h1></div>
         <div className="turn-status"><span>{room.me.defenses}회 도전 · {room.me.clears}회 성공</span><button className="quiet-button" onClick={chooseGame}>미니게임 선택</button><button className="quiet-button" onClick={home}>나가기</button></div>
       </div>
-      {room.practice.game==='rhythm' && <RhythmSync offset={sync} change={changeSync}/>}
-      <div className="battle-main">{room.mini ? <MiniGame key={room.mini.id} mini={room.mini} send={action} offset={sync} practice/> :
+      {room.practice.game==='rhythm' && <>
+        <RhythmSync offset={sync} change={changeSync}/>
+        {!room.mini && <RhythmSpeed {...noteSpeed}/>}
+      </>}
+      <div className="battle-main">{room.mini ? <MiniGame key={room.mini.id} noteSpeed={noteSpeed} mini={room.mini} send={action} offset={sync} practice/> :
         room.result ? <section className="battle-panel defense-result">
           <span className="result-icon">{room.result.success ? '✦' : '✧'}</span>
           <p className="eyebrow">{game.name} / Lv. {room.level}</p><h2>{room.result.success ? '성공!' : '아쉬워요!'}</h2>
@@ -74,7 +83,7 @@ export default function GameBoard({ room, send, busy, disabled, home, chooseGame
       </section>
     </div>}
     <div className="battle-layout"><div className="battle-main">
-      {myDefense && room.mini ? <MiniGame key={room.mini.id} mini={room.mini} send={action} offset={room.offsetMs} busy={busy} levelLabel={room.mode === 'multi' ? levelLabel : undefined} /> : room.stage === 'result' && room.result ? room.result.kind === 'box' ? <section className="battle-panel box-result"><span className="box-emblem">✧</span><p className="eyebrow">STARLIGHT SUPPLY</p><h2>{room.result.actor === 'me' ? room.result.title : '상대가 보급 상자를 열었습니다.'}</h2><p>{room.result.actor === 'me' ? survival?'상자를 열었습니다. 잠시 후 다음 게임이 시작됩니다.':'공격 차례를 사용했습니다. 잠시 후 공수가 교대됩니다.' : '잠시 후 내 공격 차례가 됩니다.'}</p></section> : <section className={`battle-panel defense-result ${room.result.success || room.result.saved ? 'success' : 'failure'}`}><span className="result-icon">{room.result.success || room.result.saved ? '✦' : '!'}</span><p className="eyebrow">{room.result.defender === 'me' ? 'MY DEFENSE' : 'OPPONENT DEFENSE'}</p><h2>{room.result.defender === 'me' ? room.result.title : `상대 ${room.result.title}`}</h2>{room.result.reward && room.result.defender === 'me' && <strong className="reward-pill">{room.result.reward === 'none' ? '보상은 꽝 · 아이템 없음' : `${ITEM_NAMES[room.result.reward]} 1개 획득`}</strong>}<p>{ATTACKS[room.result.attack].name} · {tutorialMode ? room.tutorial.ready ? '이제 상대 비밀번호를 입력하세요.' : '곧 다음 방어 연습이 시작돼요.' : challenge ? '다음 공격이 옵니다!' : '잠시 후 공수가 바뀝니다.'}</p></section> : myAttack ? <section className="battle-panel attack-panel">
+      {myDefense && room.mini ? <MiniGame key={room.mini.id} noteSpeed={noteSpeed} mini={room.mini} send={action} offset={room.offsetMs} busy={busy} levelLabel={room.mode === 'multi' ? levelLabel : undefined} /> : room.stage === 'result' && room.result ? room.result.kind === 'box' ? <section className="battle-panel box-result"><span className="box-emblem">✧</span><p className="eyebrow">STARLIGHT SUPPLY</p><h2>{room.result.actor === 'me' ? room.result.title : '상대가 보급 상자를 열었습니다.'}</h2><p>{room.result.actor === 'me' ? survival?'상자를 열었습니다. 잠시 후 다음 게임이 시작됩니다.':'공격 차례를 사용했습니다. 잠시 후 공수가 교대됩니다.' : '잠시 후 내 공격 차례가 됩니다.'}</p></section> : <section className={`battle-panel defense-result ${room.result.success || room.result.saved ? 'success' : 'failure'}`}><span className="result-icon">{room.result.success || room.result.saved ? '✦' : '!'}</span><p className="eyebrow">{room.result.defender === 'me' ? 'MY DEFENSE' : 'OPPONENT DEFENSE'}</p><h2>{room.result.defender === 'me' ? room.result.title : `상대 ${room.result.title}`}</h2>{room.result.reward && room.result.defender === 'me' && <strong className="reward-pill">{room.result.reward === 'none' ? '보상은 꽝 · 아이템 없음' : `${ITEM_NAMES[room.result.reward]} 1개 획득`}</strong>}<p>{ATTACKS[room.result.attack].name} · {tutorialMode ? room.tutorial.ready ? '이제 상대 비밀번호를 입력하세요.' : '곧 다음 방어 연습이 시작돼요.' : challenge ? '다음 공격이 옵니다!' : '잠시 후 공수가 바뀝니다.'}</p></section> : myAttack ? <section className="battle-panel attack-panel">
         <div className="section-heading"><div><p className="eyebrow">ATTACK</p><h2>{room.mode === 'single' && !tutorialMode ? '비밀번호 입력 또는 보급 선택' : tutorialMode ? '비밀번호 맞히기' : '미니게임 선택'}</h2></div>{room.attackSeconds !== null ? <div className={`attack-clock ${room.attackSeconds < 3 ? 'urgent' : ''}`}><strong>{Math.ceil(room.attackSeconds)}<small>초</small></strong><span>시간 초과 시 무작위 선택</span></div> : <div className="attack-clock"><strong>∞</strong><span>제한 시간 없음</span></div>}</div>
         {!tutorialMode && <div className="attack-grid">{attacks.map(([id, attack]) => <button key={id} className={`attack-card ${selected === id ? 'selected' : ''}`} disabled={disabled || !room.available.includes(id)} onClick={() => setSelected(id)}><span>{attack.icon}</span><strong>{attack.name}</strong><small>{!room.available.includes(id) ? room.cooldowns[id] ? `내 공격 ${room.cooldowns[id]}회 후 사용` : 'VPN 사용 전 잠금' : attack.description}</small></button>)}<button className={`attack-card supply-card ${selected === 'box' ? 'selected' : ''}`} disabled={disabled || boxCooldown > 0} onClick={() => setSelected('box')}><span>✧</span><strong>별빛 보급 상자</strong><small>{boxCooldown > 0 ? `내 공격 ${boxCooldown}회 후 사용` : room.mode === 'multi' ? '공격 차례 소비 · 사용 후 2턴 재사용 대기' : '공격 차례를 소비해 아이템 하나에 도전합니다.'}</small></button></div>}
         <form className="attack-form" onSubmit={(e) => { e.preventDefault(); action({ type: 'attack', attack: selected, guess, route }).then((ok) => { if (ok) setGuess(''); }); }}>

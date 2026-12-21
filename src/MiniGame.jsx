@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ATTACKS, ARROWS, ARROW_SYMBOL } from '../shared/rules.js';
 import { Popup } from './Popup.jsx';
 
-export default function MiniGame({mini,send,levelLabel,offset=0,practice=false}) {
+export default function MiniGame({mini,send,levelLabel,offset=0,practice=false,noteSpeed}) {
   const [position,setPosition]=useState(mini.maze?.position || 0);
   const [progress,setProgress]=useState(mini.progress);
   const progressRef=useRef(mini.progress), positionRef=useRef(mini.maze?.position || 0), submitRef=useRef(null);
@@ -37,7 +37,7 @@ export default function MiniGame({mini,send,levelLabel,offset=0,practice=false})
     window.addEventListener('keydown',keydown);return()=>window.removeEventListener('keydown',keydown);
   },[mini.id,mini.attack]);
   if(mini.attack==='rhythm') return <section className="mini-game rhythm-game" aria-label="리듬 캐치 미니게임">
-    <RhythmGame {...{mini,send,offset,practice,levelLabel}}/>
+    <RhythmGame {...{mini,send,offset,practice,levelLabel,noteSpeed}}/>
   </section>;
   const displayedProgress=Math.max(progress,mini.progress);
   return <section className="mini-game" aria-label={`${ATTACKS[mini.attack].name} 미니게임`}>

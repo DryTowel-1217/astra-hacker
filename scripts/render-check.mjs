@@ -72,6 +72,13 @@ try {
     if(attack==='rhythm'){assert.ok(miniHtml.includes('성공 목표'));assert.ok(miniHtml.includes('실수 / 허용 횟수'));assert.ok(miniHtml.includes('PERFECT'));
       assert.ok(miniHtml.includes('F 레인') && miniHtml.includes('J 레인'));
       assert.ok(miniHtml.includes('rhythm-bar long'));
+      assert.match(miniHtml,/노트 배속 설정/);
+      assert.match(miniHtml,/3\.0×/);
+      assert.doesNotMatch(miniHtml,/판정 싱크 설정/);
+      const light={...view(room,b,1200),mode:'single',practice:{game:'rhythm'}};
+      const lightHtml=renderToStaticMarkup(React.createElement(GameBoard,{room:light}));
+      assert.match(lightHtml,/판정 싱크 설정/);
+      assert.equal(lightHtml.match(/노트 배속 설정/g)?.length,1);
       assert.doesNotMatch(miniHtml,/<iframe|<video|아무 키/);}
     if(attack==='ransom'){assert.equal(miniHtml.includes('draggable'),false);assert.ok(miniHtml.includes('다음 알파벳'));}
   }

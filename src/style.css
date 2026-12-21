@@ -184,7 +184,17 @@ body { font-size:18px; }
 
 /* Rhythm practice and timing feedback */
 .sync-panel,.sync-controls,.beat-lights { display:flex; align-items:center; gap:10px; }
-.sync-panel { margin:0 0 12px; padding:12px 20px; justify-content:space-between; background:linear-gradient(100deg,#1b2946,#101a30); border:1px solid #9c875866; flex-wrap:wrap; }
+.sync-panel,.speed-panel { background:linear-gradient(100deg,#1b2946,#101a30); border:1px solid #9c875866; }
+.sync-panel { margin:0 0 12px; padding:12px 20px; justify-content:space-between; flex-wrap:wrap; }
+.speed-panel { padding:10px clamp(8px,1vw,14px) 12px; margin-bottom:18px; }
+.speed-heading,.speed-panel .sync-controls { display:flex; align-items:center; justify-content:space-between; gap:4px; }
+.speed-heading { margin-bottom:8px; color:#ffe29c; }
+.speed-heading small { color:#aebed8; font-size:12px; }
+.speed-panel .sync-controls output { min-width:54px; font-variant-numeric:tabular-nums; }
+.speed-panel .sync-controls button:not(:last-child) { width:36px; min-width:29px; padding:0; }
+.speed-panel .sync-controls button:last-child { padding-inline:8px; white-space:nowrap; }
+.speed-panel .sync-controls button:not(:disabled):hover { border-color:#ffe29c; background:#283855; }
+.light-practice > .speed-panel { max-width:280px; margin:0 0 12px auto; }
 .sync-panel strong,.sync-controls output { color:#ffe29c; }
 .sync-panel span,.sync-panel small { color:#aebed8; font-size:12px; }
 .sync-panel span { display:block; }
@@ -214,6 +224,10 @@ body { font-size:18px; }
   gap:clamp(16px,2.3vw,42px); align-items:center; max-width:1120px; margin:auto;
 }
 .rhythm-info,.rhythm-details { min-width:0; }
+.rhythm-details { align-self:stretch; display:flex; flex-direction:column; justify-content:center; }
+.rhythm-details .speed-panel { margin-bottom:auto; }
+.rhythm-details .track-player { margin-block:clamp(12px,2vh,24px) auto; }
+.rhythm-details .grade-guide { margin-bottom:auto; }
 .rhythm-info h2 { margin:6px 0 14px; }
 .rhythm-guide { color:#c7d3e7; line-height:1.8; font-size:15px; word-break:keep-all; margin:0 0 26px; }
 .rhythm-guide b { color:#ffe3a0; }
@@ -278,6 +292,11 @@ body { font-size:18px; }
 @media(max-width:760px) {
   .rhythm-layout { grid-template-columns:1fr; }
   .rhythm-info .mini-heading,.rhythm-details .grade-guide { display:none; }
+  .rhythm-details { display:contents; }
+  .rhythm-details .speed-panel { grid-row:2; margin:0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; }
+  .speed-heading { margin:0; }
+  .speed-panel .sync-controls { gap:6px; }
+  .light-practice > .speed-panel { margin-inline:auto; }
   .rhythm-info { display:grid; grid-template-columns:1fr 124px; gap:6px; align-items:center; }
   .rhythm-guide { grid-column:1/-1; text-align:center; margin:0; }
   .rhythm-info .rhythm-feedback { height:46px; }
